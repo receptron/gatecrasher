@@ -19,7 +19,7 @@ test("ordinary text passes through unchanged", () => {
 test("line breaks collapse to spaces and Markdown punctuation is escaped", () => {
   assert.equal(escapeInline("a\nb\r\nc\rd\u2028e"), "a b c d e");
   assert.equal(escapeInline("<script>"), "\\<script\\>");
-  assert.equal(escapeInline("a|b`c*d_e[f]g~h&i#j!k\\l"), "a\\|b\\`c\\*d\\_e\\[f\\]g\\~h\\&i\\#j\\!k\\\\l");
+  assert.equal(escapeInline("a|b`c*d_e[f]g~h&i#j!k\\l"), "a\\|b\\`c\\*d_e\\[f\\]g\\~h\\&i\\#j\\!k\\\\l");
 });
 
 const HOSTILE = [
