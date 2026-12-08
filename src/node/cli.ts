@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+import { parseArgs } from "node:util";
+import { pathToFileURL } from "node:url";
+import { realpathSync } from "node:fs";
+import { DOCUMENTS_DIR, loadRawDocuments, readJsonFile } from "./io.js";
+import { changedFilesSince } from "./git.js";
+import { hasErrors, parseDocuments, type Documents } from "../validate.js";
+import { formatIssues } from "../format.js";
+import { renderMatrixMarkdown } from "../matrix.js";
+import { affectedCells } from "../cells.js";
+import { renderAffectedMarkdown, renderFindingsMarkdown } from "../report.js";
+import { findingsSchema } from "../findings.js";
+import { isDocumentKind, jsonSchemaOf } from "../jsonSchema.js";
+
+const EXIT_OK = 0;
+const EXIT_INVALID = 1;
+const EXIT_UNCOVERED = 2;
+const EXIT_USAGE = 64;
+
+const USAGE = `gatecrasher <command> [options]
+
+  validate   [--dir .gatecrasher] [--json]           check the three documents
+  matrix     [--dir .gatecrasher]                    print the policy as a table
+  cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
+                                                     map changed files to entry points and cells
+  report     <findings.json>                         render findings as Markdown
+  schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
+
+export type Output = { out: (text: string) => void; err: (text: string) => void };
+type Options = { dir: string; base: string; files?: string; json: boolean; failOnUncovered: boolean; io: Output };
+type Command = (positionals: string[], options: Options) => Promise<number>;
+
+const STANDARD_OUTPUT: Output = {
+  out: (text) => process.stdout.write(`${text}\n`),
+  err: (text) => process.stderr.write(`${text}\n`),
+};
+
+const loadValid = async (options: Options): Promise<Documents | undefined> => {
+  const { documents, issues } = parseDocuments(await loadRawDocuments(options.dir));
+  if (documents && !hasErrors(issues)) return documents;
+  options.io.err(formatIssues(issues));
+  return undefined;
+};
+
+const validate: Command = async (_positionals, options) => {
+  const { issues } = parseDocuments(await loadRawDocuments(options.dir));
+  options.io.out(options.json ? JSON.stringify(issues, null, 2) : formatIssues(issues));
+  return hasErrors(issues) ? EXIT_INVALID : EXIT_OK;
+};
+
+const matrix: Command = async (_positionals, options) => {
+  const documents = await loadValid(options);
+  if (!documents) return EXIT_INVALID;
+  options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface));
+  return EXIT_OK;
+};
+
+const changedFiles = async (options: Options): Promise<string[]> =>
+  options.files !== undefined
+    ? options.files.split(",").filter(Boolean)
+    : changedFilesSince(process.cwd(), options.base);
+
+const cells: Command = async (_positionals, options) => {
+  const documents = await loadValid(options);
+  if (!documents) return EXIT_INVALID;
+  const result = affectedCells(await changedFiles(options), documents.model, documents.surface, documents.policy);
+  options.io.out(options.json ? JSON.stringify(result, null, 2) : renderAffectedMarkdown(result));
+  return options.failOnUncovered && result.uncoveredFiles.length > 0 ? EXIT_UNCOVERED : EXIT_OK;
+};
+
+const report: Command = async (positionals, options) => {
+  const [file] = positionals;
+  if (!file) return usageError(options.io, "report needs a findings.json path");
+  const parsed = findingsSchema.safeParse(await readJsonFile(file));
+  if (!parsed.success) {
+    options.io.err(`${file}: ${parsed.error.message}`);
+    return EXIT_INVALID;
+  }
+  options.io.out(renderFindingsMarkdown(parsed.data));
+  return EXIT_OK;
+};
+
+const schema: Command = async (positionals, options) => {
+  const [kind] = positionals;
+  if (!kind || !isDocumentKind(kind))
+    return usageError(options.io, "schema needs one of: model, surface, policy, findings");
+  options.io.out(JSON.stringify(jsonSchemaOf(kind), null, 2));
+  return EXIT_OK;
+};
+
+const usageError = (io: Output, message: string): number => {
+  io.err(`${message}\n\n${USAGE}`);
+  return EXIT_USAGE;
+};
+
+const COMMANDS: Record<string, Command> = { validate, matrix, cells, report, schema };
+
+const parseCli = (
+  argv: string[],
+  io: Output,
+): { name: string | undefined; positionals: string[]; options: Options } => {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      dir: { type: "string", default: DOCUMENTS_DIR },
+      base: { type: "string", default: "origin/main" },
+      files: { type: "string" },
+      json: { type: "boolean", default: false },
+      "fail-on-uncovered": { type: "boolean", default: false },
+    },
+  });
+  const [name, ...rest] = positionals;
+  const options = { ...values, failOnUncovered: values["fail-on-uncovered"], io };
+  return { name, positionals: rest, options };
+};
+
+export const main = async (argv: string[], io: Output = STANDARD_OUTPUT): Promise<number> => {
+  const { name, positionals, options } = parseCli(argv, io);
+  const command = name === undefined ? undefined : COMMANDS[name];
+  if (!command) return usageError(io, name === undefined ? "missing command" : `unknown command '${name}'`);
+  return command(positionals, options);
+};
+
+const isEntryPoint = (): boolean => {
+  const invoked = process.argv[1];
+  return invoked !== undefined && import.meta.url === pathToFileURL(realpathSync(invoked)).href;
+};
+
+if (isEntryPoint()) {
+  main(process.argv.slice(2)).then(
+    (code) => process.exit(code),
+    (error: unknown) => {
+      process.stderr.write(`gatecrasher: ${error instanceof Error ? error.message : String(error)}\n`);
+      process.exit(EXIT_INVALID);
+    },
+  );
+}
