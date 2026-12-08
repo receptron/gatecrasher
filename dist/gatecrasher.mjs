@@ -21902,6 +21902,14 @@ var resolveChangedFiles = (raw, cwd) => {
 var CLOSED_READER_CODES = /* @__PURE__ */ new Set(["EPIPE", "ERR_STREAM_DESTROYED"]);
 var isClosedReaderError = (error62) => error62 instanceof Error && "code" in error62 && typeof error62.code === "string" && CLOSED_READER_CODES.has(error62.code);
 
+// src/node/positionals.ts
+var ACCEPTED_COUNT = { none: 0, one: 1 };
+var unexpectedPositionals = (rule, positionals, filesGiven) => {
+  if (rule === "pathsAfterFiles") return filesGiven ? [] : positionals;
+  return positionals.slice(ACCEPTED_COUNT[rule]);
+};
+var changedFileArguments = (files, positionals) => files === void 0 ? void 0 : [...files, ...positionals];
+
 // src/format.ts
 var issueLine = (issue2) => `${issue2.level.padEnd(7)} ${issue2.document}${issue2.path ? `.${issue2.path}` : ""}: ${issue2.message}`;
 var formatIssues = (issues) => {
@@ -22138,7 +22146,8 @@ var USAGE = `gatecrasher <command> [options]
                                                      print the policy as a table
   questions  [--dir .gatecrasher]                    print the undecided cells as one batch for a human
   cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
-                                                     map changed files to entry points and cells
+                                                     map changed files to entry points and cells;
+                                                     every path after --files is read; --files=<path> for one starting with -
   report     <findings.json>                         render findings as Markdown
   schema     <model|surface|policy|findings>         print the JSON Schema of a document (shape only; validate is authoritative)`;
 var STANDARD_OUTPUT = {
@@ -22180,11 +22189,11 @@ var questions = async (_positionals, options) => {
   options.io.out(renderQuestionsMarkdown(documents.policy));
   return EXIT_OK;
 };
-var changedFiles = async (options) => options.files !== void 0 ? options.files : changedFilesSince(process.cwd(), options.base);
-var cells = async (_positionals, options) => {
+var changedFiles = async (positionals, options) => changedFileArguments(options.files, positionals) ?? changedFilesSince(process.cwd(), options.base);
+var cells = async (positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
-  const { files, rejected } = resolveChangedFiles(await changedFiles(options), process.cwd());
+  const { files, rejected } = resolveChangedFiles(await changedFiles(positionals, options), process.cwd());
   if (rejected.length > 0) return usageError(options.io, `not paths inside the repository: ${rejected.join(", ")}`);
   const result = affectedCells(files, documents.model, documents.surface, documents.policy);
   options.io.out(options.json ? JSON.stringify(result, null, 2) : renderAffectedMarkdown(result));
@@ -22214,7 +22223,14 @@ var usageError = (io, message) => {
 ${USAGE}`);
   return EXIT_USAGE;
 };
-var COMMANDS = { validate: validate2, matrix, questions, cells, report, schema };
+var COMMANDS = {
+  validate: { run: validate2, positionals: "none" },
+  matrix: { run: matrix, positionals: "none" },
+  questions: { run: questions, positionals: "none" },
+  cells: { run: cells, positionals: "pathsAfterFiles" },
+  report: { run: report, positionals: "one" },
+  schema: { run: schema, positionals: "one" }
+};
 var parseCli = (argv, io) => {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -22241,9 +22257,11 @@ var main = async (argv, io = STANDARD_OUTPUT) => {
     io.out(USAGE);
     return EXIT_OK;
   }
-  const command = name === void 0 ? void 0 : COMMANDS[name];
+  const command = name !== void 0 && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : void 0;
   if (!command) return usageError(io, name === void 0 ? "missing command" : `unknown command '${name}'`);
-  return command(positionals, options);
+  const unexpected = unexpectedPositionals(command.positionals, positionals, options.files !== void 0);
+  if (unexpected.length > 0) return usageError(io, `unexpected arguments for ${name}: ${unexpected.join(" ")}`);
+  return command.run(positionals, options);
 };
 var isEntryPoint = () => {
   const invoked = process.argv[1];

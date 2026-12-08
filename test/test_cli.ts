@@ -88,6 +88,66 @@ test("each --files value is one path, commas included", async () => {
   assert.equal(JSON.parse(both.out).entries.length, 3);
 });
 
+test("cells reads every path listed after --files", async () => {
+  const listed = await runCli([
+    "cells",
+    "--dir",
+    EXAMPLE_DIR,
+    "--json",
+    "--files",
+    "src/routes/orders.ts",
+    "src/routes/products.ts",
+  ]);
+  assert.equal(listed.code, 0);
+  assert.equal(JSON.parse(listed.out).entries.length, 3);
+  const mixed = [
+    "cells",
+    "--dir",
+    EXAMPLE_DIR,
+    "--json",
+    "--files",
+    "src/routes/orders.ts",
+    "src/routes/x.ts",
+    "--files",
+    "src/routes/y.ts",
+  ];
+  assert.deepEqual([...JSON.parse((await runCli(mixed)).out).uncoveredFiles].sort(), [
+    "src/routes/x.ts",
+    "src/routes/y.ts",
+  ]);
+  const outside = await runCli(["cells", "--dir", EXAMPLE_DIR, "--files", "src/routes/orders.ts", "../x.ts"]);
+  assert.equal(outside.code, 64);
+});
+
+test("arguments a command does not take are usage errors that name them", async () => {
+  const refused = [
+    { argv: ["cells", "--dir", EXAMPLE_DIR, "src/routes/orders.ts"], extra: "src/routes/orders.ts" },
+    { argv: ["validate", "--dir", EXAMPLE_DIR, "extra"], extra: "extra" },
+    { argv: ["matrix", "--dir", EXAMPLE_DIR, "extra"], extra: "extra" },
+    { argv: ["questions", "--dir", EXAMPLE_DIR, "extra"], extra: "extra" },
+    { argv: ["report", "a.json", "b.json"], extra: "b.json" },
+    { argv: ["schema", "model", "extra"], extra: "extra" },
+    { argv: ["validate", "--files", "a.ts", "extra"], extra: "extra" },
+  ];
+  const results = await Promise.all(refused.map(({ argv }) => runCli(argv)));
+  results.forEach(({ code, out, err }, index) => {
+    const { argv, extra } = refused[index] ?? { argv: [], extra: "" };
+    assert.equal(code, 64, argv.join(" "));
+    assert.equal(out, "");
+    assert.match(err, new RegExp(`^unexpected arguments for ${argv[0]}: ${extra.replaceAll(".", "\\.")}\n`));
+  });
+});
+
+test("names that exist only on the object prototype are unknown commands", async () => {
+  const results = await Promise.all(
+    ["constructor", "toString", "__proto__", "hasOwnProperty"].map((name) => runCli([name])),
+  );
+  results.forEach(({ code, err }) => {
+    assert.equal(code, 64);
+    assert.match(err, /^unknown command/);
+  });
+});
+
 test("cells --json prints a parseable result", async () => {
   const { out } = await runCli(["cells", "--dir", EXAMPLE_DIR, "--json", "--files", "src/routes/orders.ts"]);
   assert.equal(JSON.parse(out).cells.length, 4);

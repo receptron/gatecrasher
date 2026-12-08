@@ -104,6 +104,10 @@ gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
 あとの CI の関門に使います。`cells` は、リポジトリの外を指すパスを、何にも一致しないものとして黙って
 流すのではなく、拒否します。
 
+`cells --files` は、後ろに並べたパスをすべて読みます（`--files a.ts b.ts`）。`git diff --name-only` の
+出力をそのまま渡せます。`-` で始まるパスは `--files=<path>` の形で書きます。どのコマンドも、受け取らない引数は
+黙って捨てずに、使い方の誤り（終了コード `64`）にします。
+
 `schema` が表すのは文書の形だけです。複数の項目や文書にまたがる決まりは `validate` が確かめるので、
 JSON Schema を通った文書でも `validate` では失敗することがあります。
 
@@ -115,7 +119,7 @@ JSON Schema を通った文書でも `validate` では失敗することがあ�
 ```
 node dist/gatecrasher.mjs matrix --dir examples/shop/.gatecrasher
 node dist/gatecrasher.mjs questions --dir examples/shop/.gatecrasher
-node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts --files src/routes/refunds.ts
+node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts src/routes/refunds.ts
 ```
 
 ## インストール
