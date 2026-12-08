@@ -16,10 +16,17 @@ const EARLY_CLOSE_OUTPUT_BYTES = PIPE_BUFFER_BYTES * 16;
 
 type Run = { code: number | null; stdout: Buffer; stderr: string };
 
+// Node warns on stderr when FORCE_COLOR and NO_COLOR are both set; the tests read stderr exactly.
+const childEnvironment = (): NodeJS.ProcessEnv => {
+  const { FORCE_COLOR: __force, NO_COLOR: __none, ...rest } = process.env;
+  return { ...rest, NODE_NO_WARNINGS: "1" };
+};
+
 const runThroughPipe = (argv: string[], closeAfterFirstChunk = false): Promise<Run> =>
   new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--import", "tsx", CLI_SOURCE, ...argv], {
       stdio: ["ignore", "pipe", "pipe"],
+      env: childEnvironment(),
     });
     const chunks: Buffer[] = [];
     const errors: Buffer[] = [];
