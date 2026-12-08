@@ -42,13 +42,19 @@ without listing it, or widens a cell without saying so, is caught mechanically.
 The skills judge; the CLI is deterministic and gives the same answer every time.
 
 ```
-gatecrasher validate [--dir .gatecrasher] [--json]      schema + cross-reference checks, coverage gaps
+gatecrasher validate [--dir .gatecrasher] [--json] [--strict]
+                                                        schema + cross-reference checks, coverage gaps
 gatecrasher matrix   [--dir .gatecrasher]               the policy as a table
 gatecrasher cells    [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
                                                         changed files → entry points → cells
 gatecrasher report   <findings.json>                    findings as Markdown
 gatecrasher schema   <model|surface|policy|findings>    JSON Schema for each document
 ```
+
+`validate` exits `1` on any error — including a cell that an entry point performs but the policy
+does not decide. `undecided` cells are warnings; `--strict` makes them fail too, for a CI gate once
+every cell has been settled. `cells` refuses changed paths outside the repository rather than
+silently matching nothing.
 
 `cells --fail-on-uncovered` exits `2` when a changed file matches `surface.include` but no entry
 point lists it — a new door nobody has mapped.

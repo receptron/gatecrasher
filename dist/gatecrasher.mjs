@@ -288,8 +288,8 @@ var require_utils = __commonJS({
       }
       return output2;
     };
-    exports.basename = (path2, { windows } = {}) => {
-      const segs = path2.split(windows ? /[\\/]/ : "/");
+    exports.basename = (path3, { windows } = {}) => {
+      const segs = path3.split(windows ? /[\\/]/ : "/");
       const last = segs[segs.length - 1];
       if (last === "") {
         return segs[segs.length - 2];
@@ -1841,9 +1841,9 @@ var readJsonFile = async (file2) => {
   }
 };
 var loadRawDocuments = async (dir) => {
-  const [model, surface, policy] = await Promise.all(
-    ["model.json", "surface.json", "policy.json"].map((name) => readJsonFile(path.join(dir, name)))
-  );
+  const model = await readJsonFile(path.join(dir, "model.json"));
+  const surface = await readJsonFile(path.join(dir, "surface.json"));
+  const policy = await readJsonFile(path.join(dir, "policy.json"));
   return { model, surface, policy };
 };
 
@@ -2691,10 +2691,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema2) {
   return mergeDefs(schema2._zod.def);
 }
-function getElementAtPath(obj, path2) {
-  if (!path2)
+function getElementAtPath(obj, path3) {
+  if (!path3)
     return obj;
-  return path2.reduce((acc, key) => acc?.[key], obj);
+  return path3.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -3034,11 +3034,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path2, issues) {
+function prefixIssues(path3, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path2);
+    iss.path.unshift(path3);
     return iss;
   });
 }
@@ -3500,16 +3500,16 @@ function flattenError(error62, mapper = (issue2) => issue2.message) {
 }
 function formatError(error62, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error63, path2 = []) => {
+  const processError = (error63, path3 = []) => {
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else {
-        const fullpath = [...path2, ...issue2.path];
+        const fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -3548,17 +3548,17 @@ function formatError(error62, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error62, mapper = (issue2) => issue2.message) {
   const result = { errors: [] };
-  const processError = (error63, path2 = []) => {
+  const processError = (error63, path3 = []) => {
     var _a3;
     for (const issue2 of error63.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path2, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path3, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path2, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path3, ...issue2.path]);
       } else {
-        const fullpath = [...path2, ...issue2.path];
+        const fullpath = [...path3, ...issue2.path];
         if (fullpath.length === 0) {
           result.errors.push(mapper(issue2));
           continue;
@@ -3597,8 +3597,8 @@ function treeifyError(error62, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path2 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path2) {
+  const path3 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path3) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -20736,13 +20736,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path2 = ref.slice(1).split("/").filter(Boolean);
-  if (path2.length === 0) {
+  const path3 = ref.slice(1).split("/").filter(Boolean);
+  if (path3.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path2[0] === defsKey) {
-    const key = path2[1] === void 0 ? void 0 : decodeJSONPointerSegment(path2[1]);
+  if (path3[0] === defsKey) {
+    const key = path3[1] === void 0 ? void 0 : decodeJSONPointerSegment(path3[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -21647,6 +21647,9 @@ var ruleSchema = external_exports.object({
 }).refine((rule) => rule.decision !== "conditional" || rule.condition !== void 0, {
   message: "a conditional rule needs a condition",
   path: ["condition"]
+}).refine((rule) => rule.decision !== "undecided" || (rule.rationale ?? "").trim().length > 0, {
+  message: "an undecided rule needs a rationale with the evidence for each side",
+  path: ["rationale"]
 });
 var policySchema = external_exports.object({
   version: external_exports.literal(1),
@@ -21656,6 +21659,25 @@ var policySchema = external_exports.object({
 
 // src/cell.ts
 var cellKey = (cell) => `${cell.role}/${cell.entity}/${cell.action}`;
+
+// src/repoPath.ts
+var resolveSegments = (segments) => segments.reduce((kept, segment) => {
+  if (segment === "" || segment === ".") return kept;
+  const last = kept.at(-1);
+  if (segment === ".." && last !== void 0 && last !== "..") return kept.slice(0, -1);
+  return [...kept, segment];
+}, []);
+var normalizePath = (file2) => {
+  const unified = file2.replaceAll("\\", "/");
+  const root = unified.startsWith("/") ? "/" : "";
+  const joined = resolveSegments(unified.split("/")).join("/");
+  return root + joined || ".";
+};
+var isRepoRelative = (file2) => {
+  const normalized = normalizePath(file2);
+  const outside = normalized === "." || normalized === ".." || normalized.startsWith("../");
+  return !(outside || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized));
+};
 
 // src/validate.ts
 var zodIssues = (document, error62) => error62.issues.map((issue2) => ({
@@ -21673,10 +21695,10 @@ var duplicateIssues = (document, label, values) => duplicates(values).map((value
   path: label,
   message: `duplicate ${label} '${value}'`
 }));
-var unknownRef = (document, path2, kind, value) => ({
+var unknownRef = (document, path3, kind, value) => ({
   level: "error",
   document,
-  path: path2,
+  path: path3,
   message: `unknown ${kind} '${value}'`
 });
 var ruleReferenceIssues = (documents) => {
@@ -21694,10 +21716,10 @@ var operationReferenceIssues = (documents) => {
   const actions = new Set(documents.policy.actions);
   return documents.surface.entries.flatMap(
     (entry, entryIndex) => entry.operations.flatMap((operation, opIndex) => {
-      const path2 = `entries.${entryIndex}.operations.${opIndex}`;
+      const path3 = `entries.${entryIndex}.operations.${opIndex}`;
       return [
-        ...entities.has(operation.entity) ? [] : [unknownRef("surface", `${path2}.entity`, "entity", operation.entity)],
-        ...actions.has(operation.action) ? [] : [unknownRef("surface", `${path2}.action`, "action", operation.action)]
+        ...entities.has(operation.entity) ? [] : [unknownRef("surface", `${path3}.entity`, "entity", operation.entity)],
+        ...actions.has(operation.action) ? [] : [unknownRef("surface", `${path3}.action`, "action", operation.action)]
       ];
     })
   );
@@ -21712,7 +21734,7 @@ var missingCellIssues = (documents) => {
     )
   );
   return [...needed].filter((key) => !decided.has(key)).map((key) => ({
-    level: "warning",
+    level: "error",
     document: "policy",
     path: "rules",
     message: `no rule for cell ${key}, which an entry point performs`
@@ -21724,7 +21746,14 @@ var undecidedIssues = (policy) => policy.rules.map((rule, index) => ({ rule, ind
   path: `rules.${index}`,
   message: `cell ${cellKey(rule)} is undecided`
 }));
+var locationIssues = (surface) => surface.entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => !isRepoRelative(entry.location.file)).map(({ entry, index }) => ({
+  level: "error",
+  document: "surface",
+  path: `entries.${index}.location.file`,
+  message: `'${entry.location.file}' is not a path inside the repository`
+}));
 var crossCheck = (documents) => [
+  ...locationIssues(documents.surface),
   ...duplicateIssues(
     "model",
     "role",
@@ -21763,6 +21792,18 @@ var parseDocuments = (raw) => {
   return { documents, issues: crossCheck(documents) };
 };
 var hasErrors = (issues) => issues.some((issue2) => issue2.level === "error");
+var isBlocking = (issues, strict) => strict ? issues.length > 0 : hasErrors(issues);
+
+// src/node/files.ts
+import path2 from "node:path";
+var toRepoRelative = (file2, cwd) => path2.isAbsolute(file2) ? path2.relative(cwd, file2) : file2;
+var resolveChangedFiles = (raw, cwd) => {
+  const candidates = raw.filter((file2) => file2.length > 0).map((file2) => normalizePath(toRepoRelative(file2, cwd)));
+  return {
+    files: candidates.filter(isRepoRelative),
+    rejected: candidates.filter((file2) => !isRepoRelative(file2))
+  };
+};
 
 // src/format.ts
 var issueLine = (issue2) => `${issue2.level.padEnd(7)} ${issue2.document}${issue2.path ? `.${issue2.path}` : ""}: ${issue2.message}`;
@@ -21818,7 +21859,6 @@ var renderMatrixMarkdown = (model, policy, surface) => {
 
 // src/cells.ts
 var import_picomatch = __toESM(require_picomatch2(), 1);
-var normalizePath = (file2) => file2.replaceAll("\\", "/").replace(/^\.\//, "");
 var entriesTouching = (surface, changed) => surface.entries.filter((entry) => changed.has(normalizePath(entry.location.file)));
 var cellsOf = (entries, model, policy) => {
   const decisions = new Map(policy.rules.map((rule) => [cellKey(rule), rule.decision]));
@@ -21848,19 +21888,25 @@ var affectedCells = (changedFiles2, model, surface, policy) => {
   return { entries, cells: cellsOf(entries, model, policy), uncoveredFiles: uncovered(surface, changed) };
 };
 
+// src/markdown.ts
+var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
+var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
+var escapeInline = (text) => text.replace(LINE_BREAK, " ").replace(MARKDOWN_SPECIAL, (character) => `\\${character}`);
+
 // src/report.ts
 var SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
 var bySeverity = (left, right) => SEVERITY_ORDER.indexOf(left.severity) - SEVERITY_ORDER.indexOf(right.severity);
-var location = (evidence) => evidence.line === void 0 ? evidence.file : `${evidence.file}:${evidence.line}`;
+var location = (evidence) => evidence.line === void 0 ? escapeInline(evidence.file) : `${escapeInline(evidence.file)}:${evidence.line}`;
+var cellText = (cell) => escapeInline(`${cell.role}/${cell.entity}/${cell.action}`);
 var findingBlock = (finding) => {
-  const lines = [`### [${finding.severity}] ${finding.title} (\`${finding.id}\`, ${finding.status})`, ""];
-  if (finding.entry) lines.push(`- Entry point: \`${finding.entry}\``);
-  if (finding.cell) lines.push(`- Cell: \`${finding.cell.role}/${finding.cell.entity}/${finding.cell.action}\``);
-  lines.push(`- Expected: ${finding.expected}`, `- Actual: ${finding.actual}`);
+  const lines = [`### [${finding.severity}] ${escapeInline(finding.title)} (${escapeInline(finding.id)}, ${finding.status})`, ""];
+  if (finding.entry) lines.push(`- Entry point: ${escapeInline(finding.entry)}`);
+  if (finding.cell) lines.push(`- Cell: ${cellText(finding.cell)}`);
+  lines.push(`- Expected: ${escapeInline(finding.expected)}`, `- Actual: ${escapeInline(finding.actual)}`);
   finding.evidence.forEach(
-    (evidence) => lines.push(`- Evidence: \`${location(evidence)}\`${evidence.note ? ` \u2014 ${evidence.note}` : ""}`)
+    (evidence) => lines.push(`- Evidence: ${location(evidence)}${evidence.note ? ` \u2014 ${escapeInline(evidence.note)}` : ""}`)
   );
-  if (finding.fix) lines.push(`- Fix: ${finding.fix}`);
+  if (finding.fix) lines.push(`- Fix: ${escapeInline(finding.fix)}`);
   lines.push("");
   return lines;
 };
@@ -21869,7 +21915,7 @@ var severityCounts = (findings) => SEVERITY_ORDER.map(
 ).join(", ");
 var renderFindingsMarkdown = (report2) => {
   const sorted = [...report2.findings].sort(bySeverity);
-  const lines = [`# Gatecrasher report \u2014 ${report2.scope}`, "", `Generated ${report2.generatedAt}.`, ""];
+  const lines = [`# Gatecrasher report \u2014 ${escapeInline(report2.scope)}`, "", `Generated ${escapeInline(report2.generatedAt)}.`, ""];
   lines.push(`Findings: ${report2.findings.length} (${severityCounts(report2.findings)})`, "");
   sorted.forEach((finding) => lines.push(...findingBlock(finding)));
   return lines.join("\n");
@@ -21877,16 +21923,18 @@ var renderFindingsMarkdown = (report2) => {
 var renderAffectedMarkdown = (result) => {
   const lines = ["# Affected entry points and cells", ""];
   result.entries.forEach(
-    (entry) => lines.push(`- \`${entry.id}\` (${entry.kind}) ${entry.location.file} \u2014 auth: ${entry.auth}`)
+    (entry) => lines.push(`- ${escapeInline(entry.id)} (${entry.kind}) ${escapeInline(entry.location.file)} \u2014 auth: ${escapeInline(entry.auth)}`)
   );
   if (result.entries.length === 0) lines.push("- (no listed entry point changed)");
   lines.push("", "| role | entity | action | decision | via |", "| --- | --- | --- | --- | --- |");
   result.cells.forEach(
-    (cell) => lines.push(`| ${cell.role} | ${cell.entity} | ${cell.action} | ${cell.decision} | ${cell.entries.join(", ")} |`)
+    (cell) => lines.push(
+      `| ${escapeInline(cell.role)} | ${escapeInline(cell.entity)} | ${escapeInline(cell.action)} | ${cell.decision} | ${escapeInline(cell.entries.join(", "))} |`
+    )
   );
   if (result.uncoveredFiles.length > 0) {
     lines.push("", "## Changed files that may define entry points but are not in the surface", "");
-    result.uncoveredFiles.forEach((file2) => lines.push(`- ${file2}`));
+    result.uncoveredFiles.forEach((file2) => lines.push(`- ${escapeInline(file2)}`));
   }
   return lines.join("\n");
 };
@@ -21936,7 +21984,7 @@ var EXIT_UNCOVERED = 2;
 var EXIT_USAGE = 64;
 var USAGE = `gatecrasher <command> [options]
 
-  validate   [--dir .gatecrasher] [--json]           check the three documents
+  validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
   matrix     [--dir .gatecrasher]                    print the policy as a table
   cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
@@ -21957,7 +22005,7 @@ var loadValid = async (options) => {
 var validate2 = async (_positionals, options) => {
   const { issues } = parseDocuments(await loadRawDocuments(options.dir));
   options.io.out(options.json ? JSON.stringify(issues, null, 2) : formatIssues(issues));
-  return hasErrors(issues) ? EXIT_INVALID : EXIT_OK;
+  return isBlocking(issues, options.strict) ? EXIT_INVALID : EXIT_OK;
 };
 var matrix = async (_positionals, options) => {
   const documents = await loadValid(options);
@@ -21965,11 +22013,13 @@ var matrix = async (_positionals, options) => {
   options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface));
   return EXIT_OK;
 };
-var changedFiles = async (options) => options.files !== void 0 ? options.files.split(",").filter(Boolean) : changedFilesSince(process.cwd(), options.base);
+var changedFiles = async (options) => options.files !== void 0 ? options.files.split(",") : changedFilesSince(process.cwd(), options.base);
 var cells = async (_positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
-  const result = affectedCells(await changedFiles(options), documents.model, documents.surface, documents.policy);
+  const { files, rejected } = resolveChangedFiles(await changedFiles(options), process.cwd());
+  if (rejected.length > 0) return usageError(options.io, `not paths inside the repository: ${rejected.join(", ")}`);
+  const result = affectedCells(files, documents.model, documents.surface, documents.policy);
   options.io.out(options.json ? JSON.stringify(result, null, 2) : renderAffectedMarkdown(result));
   return options.failOnUncovered && result.uncoveredFiles.length > 0 ? EXIT_UNCOVERED : EXIT_OK;
 };
@@ -22007,6 +22057,7 @@ var parseCli = (argv, io) => {
       base: { type: "string", default: "origin/main" },
       files: { type: "string" },
       json: { type: "boolean", default: false },
+      strict: { type: "boolean", default: false },
       "fail-on-uncovered": { type: "boolean", default: false }
     }
   });

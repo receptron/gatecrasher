@@ -29,8 +29,8 @@ export const readJsonFile = async (file: string): Promise<unknown> => {
 };
 
 export const loadRawDocuments = async (dir: string): Promise<RawDocuments> => {
-  const [model, surface, policy] = await Promise.all(
-    ["model.json", "surface.json", "policy.json"].map((name) => readJsonFile(path.join(dir, name))),
-  );
+  const model = await readJsonFile(path.join(dir, "model.json"));
+  const surface = await readJsonFile(path.join(dir, "surface.json"));
+  const policy = await readJsonFile(path.join(dir, "policy.json"));
   return { model, surface, policy };
 };

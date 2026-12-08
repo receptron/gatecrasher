@@ -8,3 +8,5 @@ export * from "./report.js";
 export * from "./format.js";
 export * from "./jsonSchema.js";
 export * from "./revision.js";
+export * from "./repoPath.js";
+export * from "./markdown.js";

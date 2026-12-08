@@ -4,7 +4,8 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { DOCUMENTS_DIR, loadRawDocuments, readJsonFile } from "./io.js";
 import { changedFilesSince } from "./git.js";
-import { hasErrors, parseDocuments, type Documents } from "../validate.js";
+import { hasErrors, isBlocking, parseDocuments, type Documents } from "../validate.js";
+import { resolveChangedFiles } from "./files.js";
 import { formatIssues } from "../format.js";
 import { renderMatrixMarkdown } from "../matrix.js";
 import { affectedCells } from "../cells.js";
@@ -19,7 +20,7 @@ const EXIT_USAGE = 64;
 
 const USAGE = `gatecrasher <command> [options]
 
-  validate   [--dir .gatecrasher] [--json]           check the three documents
+  validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
   matrix     [--dir .gatecrasher]                    print the policy as a table
   cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
@@ -27,7 +28,15 @@ const USAGE = `gatecrasher <command> [options]
   schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
 
 export type Output = { out: (text: string) => void; err: (text: string) => void };
-type Options = { dir: string; base: string; files?: string; json: boolean; failOnUncovered: boolean; io: Output };
+type Options = {
+  dir: string;
+  base: string;
+  files?: string;
+  json: boolean;
+  strict: boolean;
+  failOnUncovered: boolean;
+  io: Output;
+};
 type Command = (positionals: string[], options: Options) => Promise<number>;
 
 const STANDARD_OUTPUT: Output = {
@@ -45,7 +54,7 @@ const loadValid = async (options: Options): Promise<Documents | undefined> => {
 const validate: Command = async (_positionals, options) => {
   const { issues } = parseDocuments(await loadRawDocuments(options.dir));
   options.io.out(options.json ? JSON.stringify(issues, null, 2) : formatIssues(issues));
-  return hasErrors(issues) ? EXIT_INVALID : EXIT_OK;
+  return isBlocking(issues, options.strict) ? EXIT_INVALID : EXIT_OK;
 };
 
 const matrix: Command = async (_positionals, options) => {
@@ -56,14 +65,14 @@ const matrix: Command = async (_positionals, options) => {
 };
 
 const changedFiles = async (options: Options): Promise<string[]> =>
-  options.files !== undefined
-    ? options.files.split(",").filter(Boolean)
-    : changedFilesSince(process.cwd(), options.base);
+  options.files !== undefined ? options.files.split(",") : changedFilesSince(process.cwd(), options.base);
 
 const cells: Command = async (_positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
-  const result = affectedCells(await changedFiles(options), documents.model, documents.surface, documents.policy);
+  const { files, rejected } = resolveChangedFiles(await changedFiles(options), process.cwd());
+  if (rejected.length > 0) return usageError(options.io, `not paths inside the repository: ${rejected.join(", ")}`);
+  const result = affectedCells(files, documents.model, documents.surface, documents.policy);
   options.io.out(options.json ? JSON.stringify(result, null, 2) : renderAffectedMarkdown(result));
   return options.failOnUncovered && result.uncoveredFiles.length > 0 ? EXIT_UNCOVERED : EXIT_OK;
 };
@@ -107,6 +116,7 @@ const parseCli = (
       base: { type: "string", default: "origin/main" },
       files: { type: "string" },
       json: { type: "boolean", default: false },
+      strict: { type: "boolean", default: false },
       "fail-on-uncovered": { type: "boolean", default: false },
     },
   });

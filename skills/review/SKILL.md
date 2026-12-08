@@ -19,7 +19,9 @@ If `.gatecrasher/` does not exist, stop and suggest `/gatecrasher:init`.
 
 ## 2. Map it mechanically
 
-Run `$GC validate`, then `$GC cells --base <base> --json --fail-on-uncovered`.
+Run `$GC validate` on the head. If it fails, each error is a blocking finding — typically an entry
+point added without rules for its cells; the PR must update `.gatecrasher/` — and `cells` will refuse
+to run until it is fixed. Then run `$GC cells --base <base> --json --fail-on-uncovered`.
 
 - **Exit 2 / `uncoveredFiles`**: a changed file can define entry points but none is listed. Read
   it. If it adds or changes an entry point, that entry must be added to `surface.json` **in this

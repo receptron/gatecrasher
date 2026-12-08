@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile, cp } from "node:fs/promises";
+import { mkdtemp, rm, writeFile, cp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { main } from "../src/node/cli.js";
@@ -40,6 +40,30 @@ test("validate on a missing directory names the file it could not read", async (
     runCli(["validate", "--dir", path.join(tmpdir(), "does-not-exist-gc")]),
     /cannot read .*model\.json/,
   );
+});
+
+test("validate fails when a performed cell has no rule, and --strict fails on undecided cells", async () => {
+  assert.equal((await runCli(["validate", "--dir", EXAMPLE_DIR, "--strict"])).code, 1);
+  await withTempCopy(
+    async (dir) => {
+      const policy = JSON.parse(await readFile(path.join(dir, "policy.json"), "utf8"));
+      policy.rules = policy.rules.slice(1);
+      await writeFile(path.join(dir, "policy.json"), JSON.stringify(policy));
+    },
+    async (dir) => {
+      const { code, out } = await runCli(["validate", "--dir", dir]);
+      assert.equal(code, 1);
+      assert.match(out, /no rule for cell anonymous\/product\/list/);
+    },
+  );
+});
+
+test("cells refuses changed paths outside the repository instead of ignoring them", async () => {
+  const base = ["cells", "--dir", EXAMPLE_DIR, "--files"];
+  assert.equal((await runCli([...base, "../elsewhere/orders.ts"])).code, 64);
+  assert.equal((await runCli([...base, "src/routes/orders.ts,../x.ts"])).code, 64);
+  const { out } = await runCli([...base, "././src/routes/orders.ts", "--json"]);
+  assert.equal(JSON.parse(out).entries.length, 1);
 });
 
 test("cells with --fail-on-uncovered exits 2 only when an uncovered file changed", async () => {

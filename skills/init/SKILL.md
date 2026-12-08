@@ -74,8 +74,8 @@ like `refund` or `invite` where they carry distinct risk). For each cell an entr
 
 1. Write `.gatecrasher/model.json`, `surface.json`, `policy.json`. Get the exact shapes from
    `$GC schema model|surface|policy`.
-2. Run `$GC validate` until there are no errors. Warnings about missing cells mean step 5 is not
-   done.
+2. Run `$GC validate` until there are no errors. An error saying a cell has no rule means step 5
+   is not done; the remaining warnings are the undecided cells.
 3. Run `$GC matrix` and show it.
 4. Ask the human about **every** undecided cell **in one batch**, grouped by entity, each with the
    evidence and a recommended answer. Record the answers, re-run `validate`, and leave a cell

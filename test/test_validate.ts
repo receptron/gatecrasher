@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hasErrors, parseDocuments, type Issue } from "../src/validate.js";
+import { hasErrors, isBlocking, parseDocuments, type Issue } from "../src/validate.js";
 import { arrayField, exampleRaw, withField } from "./fixtures.js";
 
 const messages = (issues: Issue[], level: Issue["level"]): string[] =>
@@ -95,20 +95,55 @@ test("duplicate cells, entries, roles and actions are errors", () => {
   assert.ok(errors.includes("duplicate action 'read'"));
 });
 
-test("a cell an entry point performs but the policy omits is a warning per role", () => {
+test("a cell an entry point performs but the policy omits is an error", () => {
   const raw = exampleRaw();
   const rules = arrayField(raw.policy, "rules").filter((_rule, index) => index !== 0);
   const { issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "rules", rules) });
-  assert.equal(hasErrors(issues), false);
-  assert.ok(
-    messages(issues, "warning").includes("no rule for cell anonymous/product/list, which an entry point performs"),
-  );
+  assert.equal(hasErrors(issues), true);
+  assert.deepEqual(messages(issues, "error"), [
+    "no rule for cell anonymous/product/list, which an entry point performs",
+  ]);
 });
 
-test("an empty policy warns about every performed cell", () => {
+test("strict mode blocks on warnings, normal mode only on errors", () => {
+  const { issues } = parseDocuments(exampleRaw());
+  assert.equal(isBlocking(issues, false), false);
+  assert.equal(isBlocking(issues, true), true);
+  assert.equal(isBlocking([], true), false);
+});
+
+test("an undecided rule without a rationale is rejected", () => {
+  const raw = exampleRaw();
+  ["", "   ", undefined].forEach((rationale) => {
+    const rules = [{ role: "admin", entity: "order", action: "read", decision: "undecided", rationale }];
+    const { documents, issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "rules", rules) });
+    assert.equal(documents, undefined, String(rationale));
+    assert.ok(issues.some((issue) => issue.path === "rules.0.rationale"));
+  });
+});
+
+test("an entry located outside the repository is an error", () => {
+  const raw = exampleRaw();
+  ["../elsewhere/a.ts", "/etc/a.ts", "C:/a.ts", "src/../../a.ts", "."].forEach((file) => {
+    const entries = [
+      {
+        id: "x",
+        kind: "rpc",
+        name: "x",
+        location: { file },
+        auth: "none",
+        operations: [{ entity: "order", action: "read" }],
+      },
+    ];
+    const { issues } = parseDocuments({ ...raw, surface: withField(raw.surface, "entries", entries) });
+    assert.ok(messages(issues, "error").includes(`'${file}' is not a path inside the repository`), file);
+  });
+});
+
+test("an empty policy is an error for every performed cell", () => {
   const raw = exampleRaw();
   const { issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "rules", []) });
   const roleCount = arrayField(raw.model, "roles").length;
   const performedPairs = 3;
-  assert.equal(messages(issues, "warning").length, roleCount * performedPairs);
+  assert.equal(messages(issues, "error").length, roleCount * performedPairs);
 });

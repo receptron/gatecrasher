@@ -1,5 +1,6 @@
 import type { Finding, Findings, Severity } from "./findings.js";
 import type { AffectedResult } from "./cells.js";
+import { escapeInline as md } from "./markdown.js";
 
 const SEVERITY_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 
@@ -7,17 +8,20 @@ const bySeverity = (left: Finding, right: Finding): number =>
   SEVERITY_ORDER.indexOf(left.severity) - SEVERITY_ORDER.indexOf(right.severity);
 
 const location = (evidence: Finding["evidence"][number]): string =>
-  evidence.line === undefined ? evidence.file : `${evidence.file}:${evidence.line}`;
+  evidence.line === undefined ? md(evidence.file) : `${md(evidence.file)}:${evidence.line}`;
+
+const cellText = (cell: { role: string; entity: string; action: string }): string =>
+  md(`${cell.role}/${cell.entity}/${cell.action}`);
 
 const findingBlock = (finding: Finding): string[] => {
-  const lines = [`### [${finding.severity}] ${finding.title} (\`${finding.id}\`, ${finding.status})`, ""];
-  if (finding.entry) lines.push(`- Entry point: \`${finding.entry}\``);
-  if (finding.cell) lines.push(`- Cell: \`${finding.cell.role}/${finding.cell.entity}/${finding.cell.action}\``);
-  lines.push(`- Expected: ${finding.expected}`, `- Actual: ${finding.actual}`);
+  const lines = [`### [${finding.severity}] ${md(finding.title)} (${md(finding.id)}, ${finding.status})`, ""];
+  if (finding.entry) lines.push(`- Entry point: ${md(finding.entry)}`);
+  if (finding.cell) lines.push(`- Cell: ${cellText(finding.cell)}`);
+  lines.push(`- Expected: ${md(finding.expected)}`, `- Actual: ${md(finding.actual)}`);
   finding.evidence.forEach((evidence) =>
-    lines.push(`- Evidence: \`${location(evidence)}\`${evidence.note ? ` — ${evidence.note}` : ""}`),
+    lines.push(`- Evidence: ${location(evidence)}${evidence.note ? ` — ${md(evidence.note)}` : ""}`),
   );
-  if (finding.fix) lines.push(`- Fix: ${finding.fix}`);
+  if (finding.fix) lines.push(`- Fix: ${md(finding.fix)}`);
   lines.push("");
   return lines;
 };
@@ -29,7 +33,7 @@ const severityCounts = (findings: Finding[]): string =>
 
 export const renderFindingsMarkdown = (report: Findings): string => {
   const sorted = [...report.findings].sort(bySeverity);
-  const lines = [`# Gatecrasher report — ${report.scope}`, "", `Generated ${report.generatedAt}.`, ""];
+  const lines = [`# Gatecrasher report — ${md(report.scope)}`, "", `Generated ${md(report.generatedAt)}.`, ""];
   lines.push(`Findings: ${report.findings.length} (${severityCounts(report.findings)})`, "");
   sorted.forEach((finding) => lines.push(...findingBlock(finding)));
   return lines.join("\n");
@@ -38,16 +42,18 @@ export const renderFindingsMarkdown = (report: Findings): string => {
 export const renderAffectedMarkdown = (result: AffectedResult): string => {
   const lines = ["# Affected entry points and cells", ""];
   result.entries.forEach((entry) =>
-    lines.push(`- \`${entry.id}\` (${entry.kind}) ${entry.location.file} — auth: ${entry.auth}`),
+    lines.push(`- ${md(entry.id)} (${entry.kind}) ${md(entry.location.file)} — auth: ${md(entry.auth)}`),
   );
   if (result.entries.length === 0) lines.push("- (no listed entry point changed)");
   lines.push("", "| role | entity | action | decision | via |", "| --- | --- | --- | --- | --- |");
   result.cells.forEach((cell) =>
-    lines.push(`| ${cell.role} | ${cell.entity} | ${cell.action} | ${cell.decision} | ${cell.entries.join(", ")} |`),
+    lines.push(
+      `| ${md(cell.role)} | ${md(cell.entity)} | ${md(cell.action)} | ${cell.decision} | ${md(cell.entries.join(", "))} |`,
+    ),
   );
   if (result.uncoveredFiles.length > 0) {
     lines.push("", "## Changed files that may define entry points but are not in the surface", "");
-    result.uncoveredFiles.forEach((file) => lines.push(`- ${file}`));
+    result.uncoveredFiles.forEach((file) => lines.push(`- ${md(file)}`));
   }
   return lines.join("\n");
 };

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { modelSchema, policySchema, surfaceSchema, type Model, type Policy, type Surface } from "./schema.js";
 import { cellKey } from "./cell.js";
+import { isRepoRelative } from "./repoPath.js";
 
 export type IssueLevel = "error" | "warning";
 export type Issue = { level: IssueLevel; document: string; path: string; message: string };
@@ -74,7 +75,7 @@ const missingCellIssues = (documents: Documents): Issue[] => {
   return [...needed]
     .filter((key) => !decided.has(key))
     .map((key) => ({
-      level: "warning",
+      level: "error",
       document: "policy",
       path: "rules",
       message: `no rule for cell ${key}, which an entry point performs`,
@@ -92,7 +93,19 @@ const undecidedIssues = (policy: Policy): Issue[] =>
       message: `cell ${cellKey(rule)} is undecided`,
     }));
 
+const locationIssues = (surface: Surface): Issue[] =>
+  surface.entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => !isRepoRelative(entry.location.file))
+    .map(({ entry, index }) => ({
+      level: "error",
+      document: "surface",
+      path: `entries.${index}.location.file`,
+      message: `'${entry.location.file}' is not a path inside the repository`,
+    }));
+
 export const crossCheck = (documents: Documents): Issue[] => [
+  ...locationIssues(documents.surface),
   ...duplicateIssues(
     "model",
     "role",
@@ -133,3 +146,6 @@ export const parseDocuments = (raw: RawDocuments): ParseResult => {
 };
 
 export const hasErrors = (issues: Issue[]): boolean => issues.some((issue) => issue.level === "error");
+
+export const isBlocking = (issues: Issue[], strict: boolean): boolean =>
+  strict ? issues.length > 0 : hasErrors(issues);

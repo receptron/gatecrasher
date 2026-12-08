@@ -64,7 +64,7 @@ test("findings default to open and render sorted by severity", () => {
   assert.equal(findings.findings[0]?.status, "open");
   const text = renderFindingsMarkdown(findings);
   assert.ok(text.indexOf("Any customer reads any order") < text.indexOf("Low thing"));
-  assert.ok(text.includes("`src/routes/orders.ts:8` — loads by id only"));
+  assert.ok(text.includes("src/routes/orders.ts:8 — loads by id only"));
   assert.ok(text.includes("Findings: 2 (critical: 1, high: 0, medium: 0, low: 1, info: 0)"));
 });
 

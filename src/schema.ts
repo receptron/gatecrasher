@@ -73,6 +73,10 @@ export const ruleSchema = z
   .refine((rule) => rule.decision !== "conditional" || rule.condition !== undefined, {
     message: "a conditional rule needs a condition",
     path: ["condition"],
+  })
+  .refine((rule) => rule.decision !== "undecided" || (rule.rationale ?? "").trim().length > 0, {
+    message: "an undecided rule needs a rationale with the evidence for each side",
+    path: ["rationale"],
   });
 
 export const policySchema = z.object({

@@ -1,11 +1,10 @@
 import picomatch from "picomatch";
 import type { Decision, Entry, Model, Policy, Surface } from "./schema.js";
 import { cellKey, type CellRef } from "./cell.js";
+import { normalizePath } from "./repoPath.js";
 
 export type AffectedCell = CellRef & { decision: Decision | "unspecified"; entries: string[] };
 export type AffectedResult = { entries: Entry[]; cells: AffectedCell[]; uncoveredFiles: string[] };
-
-export const normalizePath = (file: string): string => file.replaceAll("\\", "/").replace(/^\.\//, "");
 
 const entriesTouching = (surface: Surface, changed: Set<string>): Entry[] =>
   surface.entries.filter((entry) => changed.has(normalizePath(entry.location.file)));

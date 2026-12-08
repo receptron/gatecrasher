@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { affectedCells, normalizePath } from "../src/cells.js";
+import { affectedCells } from "../src/cells.js";
 import type { Surface } from "../src/schema.js";
 import { exampleDocuments } from "./fixtures.js";
 
@@ -11,10 +11,23 @@ const run = (files: string[], surface?: Surface) => {
   return affectedCells(files, docs.model, surface ?? docs.surface, docs.policy);
 };
 
-test("normalizePath turns Windows separators and ./ into repo paths", () => {
-  assert.equal(normalizePath("src\\routes\\orders.ts"), "src/routes/orders.ts");
-  assert.equal(normalizePath("./src/a.ts"), "src/a.ts");
-  assert.equal(normalizePath("src/a.ts"), "src/a.ts");
+test("non-canonical spellings of an entry file still map to its entry", () => {
+  [
+    "././src/routes/orders.ts",
+    "src/../src/routes/orders.ts",
+    "src//routes/./orders.ts",
+    "src\\routes\\orders.ts",
+  ].forEach((file) =>
+    assert.deepEqual(
+      run([file]).entries.map((entry) => entry.id),
+      ["get-order"],
+      file,
+    ),
+  );
+});
+
+test("non-canonical spellings of a new route file are still flagged as uncovered", () => {
+  assert.deepEqual(run(["./src/routes/x/../refunds.ts"]).uncoveredFiles, ["src/routes/refunds.ts"]);
 });
 
 test("no changed files means nothing affected", () => {
