@@ -132,7 +132,7 @@ test("arguments a command does not take are usage errors that name them", async 
     { argv: ["questions", "--dir", EXAMPLE_DIR, "extra"], extra: "extra" },
     { argv: ["report", "a.json", "b.json"], extra: "b.json" },
     { argv: ["schema", "model", "extra"], extra: "extra" },
-    { argv: ["validate", "--files", "a.ts", "extra"], extra: "extra" },
+    { argv: ["validate", "--json", "extra"], extra: "extra" },
   ];
   const results = await Promise.all(refused.map(({ argv }) => runCli(argv)));
   results.forEach(({ code, out, err }, index) => {
@@ -141,6 +141,111 @@ test("arguments a command does not take are usage errors that name them", async 
     assert.equal(out, "");
     assert.match(err, new RegExp(`^unexpected arguments for ${argv[0]}: ${extra.replaceAll(".", "\\.")}\n`));
   });
+});
+
+const COMMAND_ARGUMENTS: Record<string, string[]> = {
+  validate: ["validate", "--dir", EXAMPLE_DIR],
+  matrix: ["matrix", "--dir", EXAMPLE_DIR],
+  questions: ["questions", "--dir", EXAMPLE_DIR],
+  cells: ["cells", "--dir", EXAMPLE_DIR],
+  report: ["report", "a.json"],
+  schema: ["schema", "model"],
+};
+
+const TAKEN: Record<string, string[]> = {
+  validate: ["dir", "json", "strict"],
+  matrix: ["dir", "entity", "role"],
+  questions: ["dir"],
+  cells: ["dir", "base", "files", "json", "fail-on-uncovered"],
+  report: [],
+  schema: [],
+};
+
+const OPTION_ARGUMENTS: Record<string, string[]> = {
+  dir: ["--dir", EXAMPLE_DIR],
+  base: ["--base", "main"],
+  entity: ["--entity", "order"],
+  role: ["--role", "admin"],
+  files: ["--files", "src/routes/orders.ts"],
+  json: ["--json"],
+  strict: ["--strict"],
+  "fail-on-uncovered": ["--fail-on-uncovered"],
+};
+
+test("every option a command does not take is a usage error that names it", async () => {
+  const refused = Object.entries(COMMAND_ARGUMENTS).flatMap(([command, argv]) =>
+    Object.entries(OPTION_ARGUMENTS)
+      .filter(([option]) => !TAKEN[command]?.includes(option))
+      .map(([option, flag]) => ({ command, option, argv: [...argv, ...flag] })),
+  );
+  const results = await Promise.all(refused.map(({ argv }) => runCli(argv)));
+  results.forEach(({ code, out, err }, index) => {
+    const { command, option, argv } = refused[index] ?? { command: "", option: "", argv: [] };
+    assert.equal(code, 64, argv.join(" "));
+    assert.equal(out, "", argv.join(" "));
+    assert.ok(err.startsWith(`options ${command} does not take: --${option}\n`), argv.join(" "));
+  });
+});
+
+test("every option a command takes is accepted, all at once", async () => {
+  const accepted = [
+    ["validate", "--dir", EXAMPLE_DIR, "--json", "--strict"],
+    ["matrix", "--dir", EXAMPLE_DIR, "--entity", "order", "--role", "admin"],
+    ["questions", "--dir", EXAMPLE_DIR],
+    ["cells", "--dir", EXAMPLE_DIR, "--json", "--fail-on-uncovered", "--files", "src/routes/orders.ts"],
+    ["cells", "--dir", EXAMPLE_DIR, "--json", "--fail-on-uncovered", "--base", "HEAD"],
+  ];
+  const results = await Promise.all(accepted.map((argv) => runCli(argv)));
+  results.forEach(({ code, out }, index) => {
+    const argv = accepted[index] ?? [];
+    assert.notEqual(code, 64, argv.join(" "));
+    assert.notEqual(out, "", argv.join(" "));
+  });
+});
+
+test("the examples from the issue are refused", async () => {
+  const cases = [
+    { argv: ["matrix", "--dir", EXAMPLE_DIR, "--json"], message: "options matrix does not take: --json" },
+    {
+      argv: ["cells", "--dir", EXAMPLE_DIR, "--base", "no-such-ref", "--files", "src/routes/orders.ts"],
+      message: "--base and --files cannot be used together",
+    },
+    {
+      argv: ["validate", "--dir", EXAMPLE_DIR, "--files", "x.ts", "--entity", "nope"],
+      message: "options validate does not take: --files --entity",
+    },
+    { argv: ["schema", "model", "--strict", "--json"], message: "options schema does not take: --strict --json" },
+    { argv: ["validate", "--files", "a.ts", "extra"], message: "options validate does not take: --files" },
+  ];
+  const results = await Promise.all(cases.map(({ argv }) => runCli(argv)));
+  results.forEach(({ code, out, err }, index) => {
+    const { argv, message } = cases[index] ?? { argv: [], message: "" };
+    assert.equal(code, 64, argv.join(" "));
+    assert.equal(out, "");
+    assert.ok(err.startsWith(`${message}\n`), err);
+  });
+});
+
+test("arguments parseArgs itself refuses are usage errors too", async () => {
+  const refused = [
+    ["validate", "--bogus"],
+    ["cells", "--dir", EXAMPLE_DIR, "--files"],
+    ["cells", "--dir", EXAMPLE_DIR, "--files", "-x.ts"],
+    ["validate", "--dir", EXAMPLE_DIR, "--json=1"],
+    ["-x"],
+  ];
+  const results = await Promise.all(refused.map((argv) => runCli(argv)));
+  results.forEach(({ code, out, err }, index) => {
+    assert.equal(code, 64, refused[index]?.join(" "));
+    assert.equal(out, "");
+    assert.match(err, /\n\ngatecrasher <command>/);
+  });
+});
+
+test("help still wins over options the command does not take", async () => {
+  const { code, out } = await runCli(["matrix", "--json", "--help"]);
+  assert.equal(code, 0);
+  assert.match(out, /^gatecrasher <command>/);
 });
 
 test("names that exist only on the object prototype are unknown commands", async () => {
