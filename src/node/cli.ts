@@ -169,11 +169,14 @@ const isEntryPoint = (): boolean => {
 };
 
 if (isEntryPoint()) {
+  // process.exit() would drop output still queued for a pipe; exitCode lets stdout drain first.
   main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
+    (code) => {
+      process.exitCode = code;
+    },
     (error: unknown) => {
       process.stderr.write(`gatecrasher: ${error instanceof Error ? error.message : String(error)}\n`);
-      process.exit(EXIT_INVALID);
+      process.exitCode = EXIT_INVALID;
     },
   );
 }

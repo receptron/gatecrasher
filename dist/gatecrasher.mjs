@@ -22247,11 +22247,13 @@ var isEntryPoint = () => {
 };
 if (isEntryPoint()) {
   main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
+    (code) => {
+      process.exitCode = code;
+    },
     (error62) => {
       process.stderr.write(`gatecrasher: ${error62 instanceof Error ? error62.message : String(error62)}
 `);
-      process.exit(EXIT_INVALID);
+      process.exitCode = EXIT_INVALID;
     }
   );
 }
