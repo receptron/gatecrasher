@@ -22114,7 +22114,11 @@ var DOCUMENT_SCHEMAS = {
   findings: findingsSchema
 };
 var isDocumentKind = (value) => Object.hasOwn(DOCUMENT_SCHEMAS, value);
-var jsonSchemaOf = (kind) => external_exports.toJSONSchema(DOCUMENT_SCHEMAS[kind], { io: "input" });
+var SHAPE_ONLY_NOTE = "Describes the shape of the document only. Rules that span fields or documents (a conditional rule's condition, an undecided rule's rationale, an active entry's operations, include globs, references, missing cells) are enforced by `gatecrasher validate`, which is the authority: a document this schema accepts can still be invalid.";
+var jsonSchemaOf = (kind) => ({
+  ...external_exports.toJSONSchema(DOCUMENT_SCHEMAS[kind], { io: "input" }),
+  description: SHAPE_ONLY_NOTE
+});
 
 // src/node/cli.ts
 var EXIT_OK = 0;
@@ -22132,7 +22136,7 @@ var USAGE = `gatecrasher <command> [options]
   cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
   report     <findings.json>                         render findings as Markdown
-  schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
+  schema     <model|surface|policy|findings>         print the JSON Schema of a document (shape only; validate is authoritative)`;
 var STANDARD_OUTPUT = {
   out: (text) => process.stdout.write(`${text}
 `),

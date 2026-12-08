@@ -107,7 +107,7 @@ Record `evidence` on decided rules too when the reason is not obvious.
 ## 6. Validate, render, ask
 
 1. Write `.gatecrasher/model.json`, `surface.json`, `policy.json`. Get the exact shapes from
-   `gatecrasher schema model|surface|policy`.
+   `gatecrasher schema model|surface|policy` — shapes only; `validate` is the authority.
 2. Run `gatecrasher validate` until there are no errors. An error saying a cell has no rule means step 5
    is not done; the remaining warnings are the undecided cells.
 3. Run `gatecrasher matrix` and show it.

@@ -100,13 +100,16 @@ gatecrasher questions [--dir .gatecrasher]              the undecided cells, as 
 gatecrasher cells    [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                         changed files → entry points → cells
 gatecrasher report   <findings.json>                    findings as Markdown
-gatecrasher schema   <model|surface|policy|findings>    JSON Schema for each document
+gatecrasher schema   <model|surface|policy|findings>    JSON Schema for each document (shape only)
 ```
 
 `validate` exits `1` on any error — including a cell that an entry point performs directly but the
 policy does not decide and the role has no default for. `undecided` cells are warnings; `--strict` makes them fail too, for a CI gate once
 every cell has been settled. `cells` refuses changed paths outside the repository rather than
 silently matching nothing.
+
+`schema` describes shapes only; rules that span fields or documents are checked by `validate`, so a
+document the JSON Schema accepts can still fail `validate`.
 
 `cells --fail-on-uncovered` exits `2` when a changed file matches `surface.include` but no entry
 point lists it — a new door nobody has mapped.

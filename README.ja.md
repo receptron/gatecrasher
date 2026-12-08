@@ -96,13 +96,16 @@ gatecrasher questions [--dir .gatecrasher]              未定のセルを、人
 gatecrasher cells    [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                         変更されたファイル → 入口 → セル
 gatecrasher report   <findings.json>                    指摘を Markdown にする
-gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
+gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema（形だけ）
 ```
 
 `validate` は、エラーが一つでもあれば `1` で終了します。入口が直接実行するのに、方針が決めておらず、その役割に既定も
 ないセルもエラーです。`undecided` のセルは警告で、`--strict` を付けると警告でも失敗します。すべてのセルが決まった
 あとの CI の関門に使います。`cells` は、リポジトリの外を指すパスを、何にも一致しないものとして黙って
 流すのではなく、拒否します。
+
+`schema` が表すのは文書の形だけです。複数の項目や文書にまたがる決まりは `validate` が確かめるので、
+JSON Schema を通った文書でも `validate` では失敗することがあります。
 
 `cells --fail-on-uncovered` は、変更されたファイルが `surface.include` に一致するのに、どの入口にも
 載っていない場合に `2` で終了します。誰も地図に載せていない、新しい扉です。

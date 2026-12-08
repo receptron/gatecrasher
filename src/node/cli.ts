@@ -30,7 +30,7 @@ const USAGE = `gatecrasher <command> [options]
   cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
   report     <findings.json>                         render findings as Markdown
-  schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
+  schema     <model|surface|policy|findings>         print the JSON Schema of a document (shape only; validate is authoritative)`;
 
 export type Output = { out: (text: string) => void; err: (text: string) => void };
 type Options = {

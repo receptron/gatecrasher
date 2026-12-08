@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile, cp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { main } from "../src/node/cli.js";
-import { jsonSchemaOf, type DocumentKind } from "../src/jsonSchema.js";
+import { jsonSchemaOf, SHAPE_ONLY_NOTE, type DocumentKind } from "../src/jsonSchema.js";
 import { EXAMPLE_DIR } from "./fixtures.js";
 
 const runCli = async (argv: string[]): Promise<{ code: number; out: string; err: string }> => {
@@ -114,6 +114,7 @@ test("every document kind has a JSON Schema with properties", () => {
   kinds.forEach((kind) => {
     const schema = JSON.stringify(jsonSchemaOf(kind));
     assert.ok(schema.includes('"properties"'), kind);
+    assert.ok(schema.includes(JSON.stringify(SHAPE_ONLY_NOTE)), kind);
   });
 });
 
