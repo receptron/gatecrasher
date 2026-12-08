@@ -1,0 +1,14 @@
+{
+  "name": "gatecrasher",
+  "owner": { "name": "receptron", "url": "https://github.com/receptron" },
+  "description": "Gatecrasher: define who can do what, then prove your app enforces it.",
+  "plugins": [
+    {
+      "name": "gatecrasher",
+      "source": "./",
+      "description": "Map an app's authorization model, then audit every entry point and every PR against it.",
+      "category": "security",
+      "tags": ["security", "authorization", "access-control", "review"]
+    }
+  ]
+}

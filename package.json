@@ -1,0 +1,54 @@
+{
+  "name": "gatecrasher",
+  "version": "0.1.0",
+  "description": "Define who can do what, then prove your app enforces it.",
+  "license": "MIT",
+  "author": "receptron",
+  "repository": "https://github.com/receptron/gatecrasher",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "main": "lib/index.node.js",
+  "types": "lib/index.node.d.ts",
+  "bin": {
+    "gatecrasher": "lib/node/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.node.d.ts",
+      "default": "./lib/index.node.js"
+    },
+    "./browser": {
+      "types": "./lib/index.browser.d.ts",
+      "default": "./lib/index.browser.js"
+    }
+  },
+  "files": [
+    "lib",
+    "dist"
+  ],
+  "scripts": {
+    "format": "prettier --write \"{src,test,scripts}/**/*.{ts,mjs}\" \"*.{json,md}\"",
+    "lint": "eslint src test scripts",
+    "build": "tsc -p tsconfig.build.json",
+    "bundle": "node scripts/bundle.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node --import tsx --test test/test_*.ts"
+  },
+  "dependencies": {
+    "picomatch": "^4.0.7",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.11",
+    "@types/picomatch": "^4.0.3",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "^6",
+    "typescript-eslint": "^8.75.0"
+  }
+}

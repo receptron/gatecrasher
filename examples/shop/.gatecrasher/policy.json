@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "actions": ["read", "list", "create", "update", "delete"],
+  "rules": [
+    { "role": "anonymous", "entity": "product", "action": "list", "decision": "allow", "rationale": "public catalogue; cost_price must not be returned" },
+    { "role": "customer", "entity": "product", "action": "list", "decision": "allow" },
+    { "role": "shop_owner", "entity": "product", "action": "list", "decision": "allow" },
+    { "role": "admin", "entity": "product", "action": "list", "decision": "allow" },
+    { "role": "anonymous", "entity": "product", "action": "update", "decision": "deny" },
+    { "role": "customer", "entity": "product", "action": "update", "decision": "deny" },
+    { "role": "shop_owner", "entity": "product", "action": "update", "decision": "conditional", "condition": "only products of their own shop; shop_id is not writable" },
+    { "role": "admin", "entity": "product", "action": "update", "decision": "allow" },
+    { "role": "anonymous", "entity": "order", "action": "read", "decision": "deny" },
+    { "role": "customer", "entity": "order", "action": "read", "decision": "conditional", "condition": "only orders where customer_id == user.id" },
+    { "role": "shop_owner", "entity": "order", "action": "read", "decision": "conditional", "condition": "only orders placed with their own shop" },
+    { "role": "admin", "entity": "order", "action": "read", "decision": "undecided", "rationale": "support needs it; legal has not decided whether staff may see addresses" }
+  ]
+}

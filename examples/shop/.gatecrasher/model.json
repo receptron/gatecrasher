@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "app": { "name": "shop", "description": "A small marketplace: shops list products, customers place orders." },
+  "roles": [
+    { "id": "anonymous", "description": "Not signed in", "identifiedBy": "no session" },
+    { "id": "customer", "description": "A signed-in buyer", "identifiedBy": "session.user with role 'customer'" },
+    { "id": "shop_owner", "description": "Runs one shop", "identifiedBy": "session.user with role 'owner'; shops.ownerId == user.id" },
+    { "id": "admin", "description": "Platform staff", "identifiedBy": "session.user.isAdmin" }
+  ],
+  "entities": [
+    {
+      "id": "product",
+      "store": "postgres:products",
+      "owner": "the shop: products.shop_id -> shops.owner_id",
+      "tenant": "shop_id",
+      "sensitiveFields": [{ "name": "cost_price", "reason": "the shop's margin" }]
+    },
+    {
+      "id": "order",
+      "store": "postgres:orders",
+      "owner": "the customer: orders.customer_id; also visible to the shop it was placed with",
+      "tenant": "shop_id",
+      "sensitiveFields": [
+        { "name": "address", "reason": "personal data" },
+        { "name": "phone", "reason": "personal data" }
+      ]
+    }
+  ]
+}

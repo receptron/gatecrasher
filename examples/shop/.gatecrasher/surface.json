@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "include": ["src/routes/**/*.ts"],
+  "entries": [
+    {
+      "id": "get-products",
+      "kind": "http",
+      "name": "GET /shops/:shopId/products",
+      "location": { "file": "src/routes/products.ts", "line": 12 },
+      "auth": "none",
+      "operations": [{ "entity": "product", "action": "list" }]
+    },
+    {
+      "id": "update-product",
+      "kind": "http",
+      "name": "PATCH /products/:id",
+      "location": { "file": "src/routes/products.ts", "line": 40 },
+      "auth": "requires a session; checks product.shop.owner_id == user.id",
+      "operations": [{ "entity": "product", "action": "update" }]
+    },
+    {
+      "id": "get-order",
+      "kind": "http",
+      "name": "GET /orders/:id",
+      "location": { "file": "src/routes/orders.ts", "line": 8 },
+      "auth": "requires a session",
+      "operations": [{ "entity": "order", "action": "read" }]
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "gatecrasher",
+  "displayName": "Gatecrasher",
+  "version": "0.1.0",
+  "description": "Define who can do what, then prove your app enforces it. Maps your app's authorization model and audits every entry point and PR against it.",
+  "author": { "name": "receptron", "url": "https://github.com/receptron" },
+  "repository": "https://github.com/receptron/gatecrasher",
+  "license": "MIT",
+  "keywords": ["security", "authorization", "access-control", "idor", "bola", "review", "audit"]
+}
