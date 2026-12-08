@@ -7,6 +7,7 @@ import { changedFilesSince } from "./git.js";
 import { hasErrors, isBlocking, parseDocuments, type Documents } from "../validate.js";
 import { resolveChangedFiles } from "./files.js";
 import { isClosedReaderError } from "./closedReader.js";
+import { changedFileArguments, unexpectedPositionals, type PositionalRule } from "./positionals.js";
 import { formatIssues } from "../format.js";
 import { renderMatrixMarkdown } from "../matrix.js";
 import { affectedCells } from "../cells.js";
@@ -29,7 +30,8 @@ const USAGE = `gatecrasher <command> [options]
                                                      print the policy as a table
   questions  [--dir .gatecrasher]                    print the undecided cells as one batch for a human
   cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
-                                                     map changed files to entry points and cells
+                                                     map changed files to entry points and cells;
+                                                     every path after --files is read; --files=<path> for one starting with -
   report     <findings.json>                         render findings as Markdown
   schema     <model|surface|policy|findings>         print the JSON Schema of a document (shape only; validate is authoritative)`;
 
@@ -90,13 +92,13 @@ const questions: Command = async (_positionals, options) => {
   return EXIT_OK;
 };
 
-const changedFiles = async (options: Options): Promise<string[]> =>
-  options.files !== undefined ? options.files : changedFilesSince(process.cwd(), options.base);
+const changedFiles = async (positionals: string[], options: Options): Promise<string[]> =>
+  changedFileArguments(options.files, positionals) ?? changedFilesSince(process.cwd(), options.base);
 
-const cells: Command = async (_positionals, options) => {
+const cells: Command = async (positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
-  const { files, rejected } = resolveChangedFiles(await changedFiles(options), process.cwd());
+  const { files, rejected } = resolveChangedFiles(await changedFiles(positionals, options), process.cwd());
   if (rejected.length > 0) return usageError(options.io, `not paths inside the repository: ${rejected.join(", ")}`);
   const result = affectedCells(files, documents.model, documents.surface, documents.policy);
   options.io.out(options.json ? JSON.stringify(result, null, 2) : renderAffectedMarkdown(result));
@@ -128,7 +130,16 @@ const usageError = (io: Output, message: string): number => {
   return EXIT_USAGE;
 };
 
-const COMMANDS: Record<string, Command> = { validate, matrix, questions, cells, report, schema };
+type CommandEntry = { run: Command; positionals: PositionalRule };
+
+const COMMANDS: Record<string, CommandEntry> = {
+  validate: { run: validate, positionals: "none" },
+  matrix: { run: matrix, positionals: "none" },
+  questions: { run: questions, positionals: "none" },
+  cells: { run: cells, positionals: "pathsAfterFiles" },
+  report: { run: report, positionals: "one" },
+  schema: { run: schema, positionals: "one" },
+};
 
 type ParsedCli = { name: string | undefined; positionals: string[]; options: Options; help: boolean };
 
@@ -159,9 +170,11 @@ export const main = async (argv: string[], io: Output = STANDARD_OUTPUT): Promis
     io.out(USAGE);
     return EXIT_OK;
   }
-  const command = name === undefined ? undefined : COMMANDS[name];
+  const command = name !== undefined && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
   if (!command) return usageError(io, name === undefined ? "missing command" : `unknown command '${name}'`);
-  return command(positionals, options);
+  const unexpected = unexpectedPositionals(command.positionals, positionals, options.files !== undefined);
+  if (unexpected.length > 0) return usageError(io, `unexpected arguments for ${name}: ${unexpected.join(" ")}`);
+  return command.run(positionals, options);
 };
 
 const isEntryPoint = (): boolean => {
