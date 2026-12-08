@@ -74,6 +74,12 @@ PR ごとのレビューも、「この機能は安全か」という問いも�
 しようとしているその確認処理しかないとき、`init` はそのセルを `undecided` のままにして人に尋ねます。
 こうして、文書が既存の不具合を黙って追認することを防ぎます。
 
+`anonymous` のように、届くセルがわずかな役割には**既定の拒否**を設定できます。その役割について書かれて
+いないセルはすべて `deny` となり（表では `deny*`）、監査ではそれらのセルも確かめます。既定にできるのは
+`deny` だけなので、書き漏れは閉じた側に倒れます。呼び出しの結果としてサーバーのコードが行う作用
+（トリガーによる書き込み、管理者権限の SDK による件数の更新など）は**間接**として記録します。間接の作用には
+セルが要らず、レビューでは確かめるべき作用として別に一覧にします。
+
 文書はコードと同じようにレビューし、コミットします。それ以降は、入口を地図に載せずに追加する PR や、
 理由を書かずにセルの権限を広げる PR は、機械的に検出されます。
 
@@ -84,17 +90,22 @@ PR ごとのレビューも、「この機能は安全か」という問いも�
 ```
 gatecrasher validate [--dir .gatecrasher] [--json] [--strict]
                                                         スキーマと相互参照の検査、抜けている箇所
-gatecrasher matrix   [--dir .gatecrasher]               方針を表にして表示
+gatecrasher matrix   [--dir .gatecrasher] [--entity <id>] [--role <id>]
+                                                        方針を表にして表示
+gatecrasher questions [--dir .gatecrasher]              未定のセルを、人に尋ねる一つの束にして表示
 gatecrasher cells    [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                         変更されたファイル → 入口 → セル
 gatecrasher report   <findings.json>                    指摘を Markdown にする
-gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
+gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema（形だけ）
 ```
 
-`validate` は、エラーが一つでもあれば `1` で終了します。入口が実行するのに方針が決めていないセルも
-エラーです。`undecided` のセルは警告で、`--strict` を付けると警告でも失敗します。すべてのセルが決まった
+`validate` は、エラーが一つでもあれば `1` で終了します。入口が直接実行するのに、方針が決めておらず、その役割に既定も
+ないセルもエラーです。`undecided` のセルは警告で、`--strict` を付けると警告でも失敗します。すべてのセルが決まった
 あとの CI の関門に使います。`cells` は、リポジトリの外を指すパスを、何にも一致しないものとして黙って
 流すのではなく、拒否します。
+
+`schema` が表すのは文書の形だけです。複数の項目や文書にまたがる決まりは `validate` が確かめるので、
+JSON Schema を通った文書でも `validate` では失敗することがあります。
 
 `cells --fail-on-uncovered` は、変更されたファイルが `surface.include` に一致するのに、どの入口にも
 載っていない場合に `2` で終了します。誰も地図に載せていない、新しい扉です。
@@ -103,6 +114,7 @@ gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
 
 ```
 node dist/gatecrasher.mjs matrix --dir examples/shop/.gatecrasher
+node dist/gatecrasher.mjs questions --dir examples/shop/.gatecrasher
 node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts --files src/routes/refunds.ts
 ```
 

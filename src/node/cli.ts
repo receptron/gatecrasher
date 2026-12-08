@@ -10,6 +10,7 @@ import { formatIssues } from "../format.js";
 import { renderMatrixMarkdown } from "../matrix.js";
 import { affectedCells } from "../cells.js";
 import { renderAffectedMarkdown, renderFindingsMarkdown } from "../report.js";
+import { renderQuestionsMarkdown } from "../questions.js";
 import { findingsSchema } from "../findings.js";
 import { isDocumentKind, jsonSchemaOf } from "../jsonSchema.js";
 
@@ -23,16 +24,20 @@ const USAGE = `gatecrasher <command> [options]
   help, --help, -h                                   print this text
 
   validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
-  matrix     [--dir .gatecrasher]                    print the policy as a table
+  matrix     [--dir .gatecrasher] [--entity <id>] [--role <id>]
+                                                     print the policy as a table
+  questions  [--dir .gatecrasher]                    print the undecided cells as one batch for a human
   cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
   report     <findings.json>                         render findings as Markdown
-  schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
+  schema     <model|surface|policy|findings>         print the JSON Schema of a document (shape only; validate is authoritative)`;
 
 export type Output = { out: (text: string) => void; err: (text: string) => void };
 type Options = {
   dir: string;
   base: string;
+  entity?: string;
+  role?: string;
   files?: string[];
   json: boolean;
   strict: boolean;
@@ -59,10 +64,28 @@ const validate: Command = async (_positionals, options) => {
   return isBlocking(issues, options.strict) ? EXIT_INVALID : EXIT_OK;
 };
 
+const unknownFilter = (documents: Documents, options: Options): string | undefined => {
+  const entities = new Set(documents.model.entities.map((entity) => entity.id));
+  const roles = new Set(documents.model.roles.map((role) => role.id));
+  if (options.entity !== undefined && !entities.has(options.entity)) return `unknown entity '${options.entity}'`;
+  if (options.role !== undefined && !roles.has(options.role)) return `unknown role '${options.role}'`;
+  return undefined;
+};
+
 const matrix: Command = async (_positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
-  options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface));
+  const problem = unknownFilter(documents, options);
+  if (problem) return usageError(options.io, problem);
+  const filter = { entity: options.entity, role: options.role };
+  options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface, filter));
+  return EXIT_OK;
+};
+
+const questions: Command = async (_positionals, options) => {
+  const documents = await loadValid(options);
+  if (!documents) return EXIT_INVALID;
+  options.io.out(renderQuestionsMarkdown(documents.policy));
   return EXIT_OK;
 };
 
@@ -104,7 +127,7 @@ const usageError = (io: Output, message: string): number => {
   return EXIT_USAGE;
 };
 
-const COMMANDS: Record<string, Command> = { validate, matrix, cells, report, schema };
+const COMMANDS: Record<string, Command> = { validate, matrix, questions, cells, report, schema };
 
 type ParsedCli = { name: string | undefined; positionals: string[]; options: Options; help: boolean };
 
@@ -115,6 +138,8 @@ const parseCli = (argv: string[], io: Output): ParsedCli => {
     options: {
       dir: { type: "string", default: DOCUMENTS_DIR },
       base: { type: "string", default: "origin/main" },
+      entity: { type: "string" },
+      role: { type: "string" },
       files: { type: "string", multiple: true },
       json: { type: "boolean", default: false },
       strict: { type: "boolean", default: false },

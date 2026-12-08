@@ -21620,10 +21620,14 @@ var isPermittedIncludeGlob = (glob) => {
 
 // src/schema.ts
 var idSchema = external_exports.string().regex(/^[a-z][a-z0-9_.-]*$/, "lowercase letters, digits, '_', '.', '-'; must start with a letter");
+var hasText = (value) => (value ?? "").trim().length > 0;
+var roleKindSchema = external_exports.enum(["user", "service"]);
 var roleSchema = external_exports.object({
   id: idSchema,
+  kind: roleKindSchema.default("user").describe("'service' is a signed external caller or a device holding a key"),
   description: external_exports.string().min(1),
-  identifiedBy: external_exports.string().min(1).describe("How the code recognises this role, e.g. a token claim or a lookup")
+  identifiedBy: external_exports.string().min(1).describe("How the code recognises this role, e.g. a token claim or a lookup"),
+  notes: external_exports.string().optional().describe("Evidence, with file references")
 });
 var sensitiveFieldSchema = external_exports.object({
   name: external_exports.string().min(1),
@@ -21644,19 +21648,29 @@ var modelSchema = external_exports.object({
   entities: external_exports.array(entitySchema).min(1)
 });
 var entryKindSchema = external_exports.enum(["http", "rpc", "rules", "trigger", "schedule", "page", "other"]);
+var entryStatusSchema = external_exports.enum(["active", "inert", "disabled"]);
 var locationSchema = external_exports.object({
   file: external_exports.string().min(1).describe("Repository-relative path with forward slashes"),
   line: external_exports.number().int().positive().optional()
 });
-var operationSchema = external_exports.object({ entity: idSchema, action: idSchema });
+var operationSchema = external_exports.object({
+  entity: idSchema,
+  action: idSchema,
+  indirect: external_exports.boolean().default(false).describe("Performed by server code as a consequence of the call, not by the caller's own permission"),
+  via: external_exports.string().optional().describe("How the indirect effect happens, e.g. 'admin SDK increments orderCount'")
+});
 var entrySchema = external_exports.object({
   id: external_exports.string().min(1),
   kind: entryKindSchema,
+  status: entryStatusSchema.default("active"),
   name: external_exports.string().min(1),
-  location: locationSchema,
+  locations: external_exports.array(locationSchema).min(1).describe("Every file that implements the entry; the first is primary"),
   auth: external_exports.string().min(1).describe("What the code actually checks before acting, in plain words"),
-  operations: external_exports.array(operationSchema).min(1),
+  operations: external_exports.array(operationSchema),
   notes: external_exports.string().optional()
+}).refine((entry) => entry.status !== "active" || entry.operations.length > 0, {
+  message: "an active entry must perform at least one operation; mark it 'inert' or 'disabled' otherwise",
+  path: ["operations"]
 });
 var surfaceSchema = external_exports.object({
   version: external_exports.literal(1),
@@ -21669,28 +21683,58 @@ var surfaceSchema = external_exports.object({
   entries: external_exports.array(entrySchema)
 });
 var decisionSchema = external_exports.enum(["allow", "deny", "conditional", "undecided"]);
+var evidenceRefSchema = external_exports.object({
+  file: external_exports.string().min(1),
+  line: external_exports.number().int().positive().optional(),
+  says: external_exports.string().min(1).describe("What this place shows about the intended decision")
+});
 var ruleSchema = external_exports.object({
   role: idSchema,
   entity: idSchema,
   action: idSchema,
   decision: decisionSchema,
   condition: external_exports.string().min(1).optional(),
-  rationale: external_exports.string().optional()
-}).refine((rule) => rule.decision !== "conditional" || rule.condition !== void 0, {
-  message: "a conditional rule needs a condition",
+  conditionRef: idSchema.optional().describe("Id of a named condition in policy.conditions"),
+  rationale: external_exports.string().optional(),
+  evidence: external_exports.array(evidenceRefSchema).default([]),
+  recommendation: external_exports.string().optional().describe("For an undecided cell: the answer you recommend, and why"),
+  question: idSchema.optional().describe("Shared by undecided cells that one human answer settles")
+}).refine((rule) => rule.decision !== "conditional" || hasText(rule.condition) !== (rule.conditionRef !== void 0), {
+  message: "a conditional rule needs exactly one of condition or conditionRef",
   path: ["condition"]
-}).refine((rule) => rule.decision !== "undecided" || (rule.rationale ?? "").trim().length > 0, {
+}).refine(
+  (rule) => rule.decision === "conditional" || rule.condition === void 0 && rule.conditionRef === void 0,
+  {
+    message: "only a conditional rule may carry a condition",
+    path: ["condition"]
+  }
+).refine((rule) => rule.decision !== "undecided" || hasText(rule.rationale), {
   message: "an undecided rule needs a rationale with the evidence for each side",
   path: ["rationale"]
 });
+var defaultRuleSchema = external_exports.object({
+  role: idSchema,
+  decision: external_exports.literal("deny").describe("Only deny can be a default, so a cell nobody wrote fails closed"),
+  rationale: external_exports.string().min(1)
+});
+var conditionSchema = external_exports.object({ id: idSchema, text: external_exports.string().min(1) });
 var policySchema = external_exports.object({
   version: external_exports.literal(1),
   actions: external_exports.array(idSchema).min(1),
+  defaults: external_exports.array(defaultRuleSchema).default([]),
+  conditions: external_exports.array(conditionSchema).default([]),
   rules: external_exports.array(ruleSchema)
 });
 
 // src/cell.ts
 var cellKey = (cell) => `${cell.role}/${cell.entity}/${cell.action}`;
+
+// src/performed.ts
+var PLATFORM_KINDS = /* @__PURE__ */ new Set(["trigger", "schedule"]);
+var isDirect = (entry, operation) => entry.status === "active" && !operation.indirect && !PLATFORM_KINDS.has(entry.kind);
+var performed = (entries) => entries.flatMap((entry) => entry.operations.map((operation) => ({ entry, operation })));
+var directOperations = (entries) => performed(entries).filter(({ entry, operation }) => isDirect(entry, operation));
+var indirectOperations = (entries) => performed(entries).filter(({ entry, operation }) => entry.status === "active" && !isDirect(entry, operation));
 
 // src/validate.ts
 var zodIssues = (document, error62) => error62.issues.map((issue2) => ({
@@ -21739,18 +21783,39 @@ var operationReferenceIssues = (documents) => {
 };
 var missingCellIssues = (documents) => {
   const decided = new Set(documents.policy.rules.map(cellKey));
+  const defaulted = new Set(documents.policy.defaults.map((entry) => entry.role));
+  const undefaultedRoles = documents.model.roles.filter((role) => !defaulted.has(role.id));
   const needed = new Set(
-    documents.surface.entries.flatMap(
-      (entry) => entry.operations.flatMap(
-        (operation) => documents.model.roles.map((role) => cellKey({ role: role.id, ...operation }))
-      )
+    directOperations(documents.surface.entries).flatMap(
+      ({ operation }) => undefaultedRoles.map((role) => cellKey({ role: role.id, entity: operation.entity, action: operation.action }))
     )
   );
   return [...needed].filter((key) => !decided.has(key)).map((key) => ({
     level: "error",
     document: "policy",
     path: "rules",
-    message: `no rule for cell ${key}, which an entry point performs`
+    message: `no rule for cell ${key}, which an entry point performs directly, and the role has no default`
+  }));
+};
+var defaultReferenceIssues = (documents) => {
+  const roles = new Set(documents.model.roles.map((role) => role.id));
+  return documents.policy.defaults.flatMap(
+    (entry, index) => roles.has(entry.role) ? [] : [unknownRef("policy", `defaults.${index}.role`, "role", entry.role)]
+  );
+};
+var conditionReferenceIssues = (policy) => {
+  const named = new Set(policy.conditions.map((condition) => condition.id));
+  return policy.rules.flatMap(
+    (rule, index) => rule.conditionRef === void 0 || named.has(rule.conditionRef) ? [] : [unknownRef("policy", `rules.${index}.conditionRef`, "condition", rule.conditionRef)]
+  );
+};
+var unusedConditionIssues = (policy) => {
+  const used = new Set(policy.rules.map((rule) => rule.conditionRef));
+  return policy.conditions.map((condition, index) => ({ condition, index })).filter(({ condition }) => !used.has(condition.id)).map(({ condition, index }) => ({
+    level: "warning",
+    document: "policy",
+    path: `conditions.${index}`,
+    message: `condition '${condition.id}' is not referenced by any rule`
   }));
 };
 var undecidedIssues = (policy) => policy.rules.map((rule, index) => ({ rule, index })).filter(({ rule }) => rule.decision === "undecided").map(({ rule, index }) => ({
@@ -21759,12 +21824,14 @@ var undecidedIssues = (policy) => policy.rules.map((rule, index) => ({ rule, ind
   path: `rules.${index}`,
   message: `cell ${cellKey(rule)} is undecided`
 }));
-var locationIssues = (surface) => surface.entries.map((entry, index) => ({ entry, index })).filter(({ entry }) => !isRepoRelative(entry.location.file)).map(({ entry, index }) => ({
-  level: "error",
-  document: "surface",
-  path: `entries.${index}.location.file`,
-  message: `'${entry.location.file}' is not a path inside the repository`
-}));
+var locationIssues = (surface) => surface.entries.flatMap(
+  (entry, entryIndex) => entry.locations.map((location2, index) => ({ location: location2, index })).filter(({ location: location2 }) => !isRepoRelative(location2.file)).map(({ location: location2, index }) => ({
+    level: "error",
+    document: "surface",
+    path: `entries.${entryIndex}.locations.${index}.file`,
+    message: `'${location2.file}' is not a path inside the repository`
+  }))
+);
 var crossCheck = (documents) => [
   ...locationIssues(documents.surface),
   ...duplicateIssues(
@@ -21784,7 +21851,20 @@ var crossCheck = (documents) => [
   ),
   ...duplicateIssues("policy", "action", documents.policy.actions),
   ...duplicateIssues("policy", "cell", documents.policy.rules.map(cellKey)),
+  ...duplicateIssues(
+    "policy",
+    "default",
+    documents.policy.defaults.map((entry) => entry.role)
+  ),
+  ...duplicateIssues(
+    "policy",
+    "condition",
+    documents.policy.conditions.map((condition) => condition.id)
+  ),
   ...ruleReferenceIssues(documents),
+  ...defaultReferenceIssues(documents),
+  ...conditionReferenceIssues(documents.policy),
+  ...unusedConditionIssues(documents.policy),
   ...operationReferenceIssues(documents),
   ...missingCellIssues(documents),
   ...undecidedIssues(documents.policy)
@@ -21833,75 +21913,90 @@ var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
 var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 var escapeInline = (text) => text.replace(LINE_BREAK, " ").replace(MARKDOWN_SPECIAL, (character) => `\\${character}`);
 
+// src/decision.ts
+var decisionResolver = (policy) => {
+  const explicit = new Map(policy.rules.map((rule) => [cellKey(rule), rule.decision]));
+  const defaulted = new Set(policy.defaults.map((entry) => entry.role));
+  return (cell) => explicit.get(cellKey(cell)) ?? (defaulted.has(cell.role) ? "default-deny" : "unspecified");
+};
+
 // src/matrix.ts
 var DECISION_MARK = {
   allow: "allow",
-  deny: "\u2014",
+  deny: "deny",
+  "default-deny": "deny\\*",
   conditional: "if",
   undecided: "**?**",
   unspecified: "**\xB7**"
 };
+var LEGEND = "allow = allowed, deny = denied by a rule, deny\\* = denied by the role's default, if = conditional, **?** = undecided, **\xB7** = no rule and no default";
 var pairKey = (entity, action) => `${entity}/${action}`;
 var pairsInUse = (policy, surface) => /* @__PURE__ */ new Set([
   ...policy.rules.map((rule) => pairKey(rule.entity, rule.action)),
-  ...surface.entries.flatMap((entry) => entry.operations.map((op) => pairKey(op.entity, op.action)))
+  ...directOperations(surface.entries).map(({ operation }) => pairKey(operation.entity, operation.action))
 ]);
-var buildMatrix = (model, policy, surface) => {
-  const byKey = new Map(policy.rules.map((rule) => [cellKey(rule), rule.decision]));
+var selectedRoles = (model, filter) => model.roles.map((role) => role.id).filter((role) => filter.role === void 0 || role === filter.role);
+var buildMatrix = (model, policy, surface, filter = {}) => {
+  const decide = decisionResolver(policy);
   const inUse = pairsInUse(policy, surface);
-  return model.entities.flatMap(
+  const roles = selectedRoles(model, filter);
+  return model.entities.filter((entity) => filter.entity === void 0 || entity.id === filter.entity).flatMap(
     (entity) => policy.actions.filter((action) => inUse.has(pairKey(entity.id, action))).map((action) => ({
       entity: entity.id,
       action,
-      decisions: Object.fromEntries(
-        model.roles.map((role) => [
-          role.id,
-          byKey.get(cellKey({ role: role.id, entity: entity.id, action })) ?? "unspecified"
-        ])
-      )
+      decisions: Object.fromEntries(roles.map((role) => [role, decide({ role, entity: entity.id, action })]))
     }))
   );
 };
 var tableRow = (cells2) => `| ${cells2.join(" | ")} |`;
-var renderMatrixMarkdown = (model, policy, surface) => {
-  const roles = model.roles.map((role) => role.id);
+var renderMatrixMarkdown = (model, policy, surface, filter = {}) => {
+  const roles = selectedRoles(model, filter);
   const lines = [tableRow(["entity", "action", ...roles.map(escapeInline)]), tableRow(["---", "---", ...roles.map(() => "---")])];
-  buildMatrix(model, policy, surface).forEach((row) => {
+  buildMatrix(model, policy, surface, filter).forEach((row) => {
     const marks = roles.map((role) => DECISION_MARK[row.decisions[role] ?? "unspecified"]);
     lines.push(tableRow([escapeInline(row.entity), escapeInline(row.action), ...marks]));
   });
-  lines.push("", "allow = allowed, \u2014 = denied, if = conditional, **?** = undecided, **\xB7** = no rule");
+  lines.push("", LEGEND);
   return lines.join("\n");
 };
 
 // src/cells.ts
 var import_picomatch = __toESM(require_picomatch2(), 1);
-var entriesTouching = (surface, changed) => surface.entries.filter((entry) => changed.has(normalizePath(entry.location.file)));
+var entryFiles = (entry) => entry.locations.map((location2) => normalizePath(location2.file));
+var entriesTouching = (surface, changed) => surface.entries.filter((entry) => entryFiles(entry).some((file2) => changed.has(file2)));
 var cellsOf = (entries, model, policy) => {
-  const decisions = new Map(policy.rules.map((rule) => [cellKey(rule), rule.decision]));
+  const decide = decisionResolver(policy);
   const cells2 = /* @__PURE__ */ new Map();
-  entries.forEach(
-    (entry) => entry.operations.forEach(
-      (operation) => model.roles.forEach((role) => {
-        const ref = { role: role.id, entity: operation.entity, action: operation.action };
-        const key = cellKey(ref);
-        const existing = cells2.get(key);
-        const decision = decisions.get(key) ?? "unspecified";
-        cells2.set(key, { ...ref, decision, entries: [...existing?.entries ?? [], entry.id] });
-      })
-    )
+  directOperations(entries).forEach(
+    ({ entry, operation }) => model.roles.forEach((role) => {
+      const ref = { role: role.id, entity: operation.entity, action: operation.action };
+      const key = cellKey(ref);
+      const earlier = cells2.get(key)?.entries ?? [];
+      cells2.set(key, { ...ref, decision: decide(ref), entries: [...earlier, entry.id] });
+    })
   );
   return [...cells2.values()];
 };
+var effectsOf = (entries) => indirectOperations(entries).map(({ entry, operation }) => ({
+  entity: operation.entity,
+  action: operation.action,
+  entry: entry.id,
+  ...operation.via === void 0 ? {} : { via: operation.via }
+}));
 var uncovered = (surface, changed) => {
   const isCandidate = (0, import_picomatch.default)(surface.include, { dot: true });
-  const listed = new Set(surface.entries.map((entry) => normalizePath(entry.location.file)));
+  const listed = new Set(surface.entries.flatMap(entryFiles));
   return changed.filter((file2) => isCandidate(file2) && !listed.has(file2));
 };
 var affectedCells = (changedFiles2, model, surface, policy) => {
   const changed = [...new Set(changedFiles2.map(normalizePath))];
   const entries = entriesTouching(surface, new Set(changed));
-  return { entries, cells: cellsOf(entries, model, policy), uncoveredFiles: uncovered(surface, changed) };
+  return {
+    entries,
+    cells: cellsOf(entries, model, policy),
+    effects: effectsOf(entries),
+    uncoveredFiles: uncovered(surface, changed)
+  };
 };
 
 // src/report.ts
@@ -21931,11 +22026,15 @@ var renderFindingsMarkdown = (report2) => {
   sorted.forEach((finding) => lines.push(...findingBlock(finding)));
   return lines.join("\n");
 };
+var entryLine = (entry) => {
+  const files = entry.locations.map((place) => escapeInline(place.file)).join(", ");
+  const status = entry.status === "active" ? "" : ` [${entry.status}]`;
+  return `- ${escapeInline(entry.id)} (${entry.kind})${status} ${files} \u2014 auth: ${escapeInline(entry.auth)}`;
+};
+var effectLine = (effect) => `- ${escapeInline(effect.entity)}/${escapeInline(effect.action)} by ${escapeInline(effect.entry)}${effect.via ? ` \u2014 ${escapeInline(effect.via)}` : ""}`;
 var renderAffectedMarkdown = (result) => {
   const lines = ["# Affected entry points and cells", ""];
-  result.entries.forEach(
-    (entry) => lines.push(`- ${escapeInline(entry.id)} (${entry.kind}) ${escapeInline(entry.location.file)} \u2014 auth: ${escapeInline(entry.auth)}`)
-  );
+  result.entries.forEach((entry) => lines.push(entryLine(entry)));
   if (result.entries.length === 0) lines.push("- (no listed entry point changed)");
   lines.push("", "| role | entity | action | decision | via |", "| --- | --- | --- | --- | --- |");
   result.cells.forEach(
@@ -21943,10 +22042,39 @@ var renderAffectedMarkdown = (result) => {
       `| ${escapeInline(cell.role)} | ${escapeInline(cell.entity)} | ${escapeInline(cell.action)} | ${cell.decision} | ${escapeInline(cell.entries.join(", "))} |`
     )
   );
+  if (result.effects.length > 0) {
+    lines.push("", "## Indirect effects (performed by server code; check what the caller controls)", "");
+    result.effects.forEach((effect) => lines.push(effectLine(effect)));
+  }
   if (result.uncoveredFiles.length > 0) {
     lines.push("", "## Changed files that may define entry points but are not in the surface", "");
     result.uncoveredFiles.forEach((file2) => lines.push(`- ${escapeInline(file2)}`));
   }
+  return lines.join("\n");
+};
+
+// src/questions.ts
+var groupTitle = (rule) => rule.question === void 0 ? `entity ${rule.entity}` : `question ${rule.question}`;
+var groupsOf = (rules) => {
+  const groups = /* @__PURE__ */ new Map();
+  rules.forEach((rule) => groups.set(groupTitle(rule), [...groups.get(groupTitle(rule)) ?? [], rule]));
+  return [...groups].map(([title, members2]) => ({ title, rules: members2 }));
+};
+var evidenceLine = (evidence) => {
+  const place = evidence.line === void 0 ? escapeInline(evidence.file) : `${escapeInline(evidence.file)}:${evidence.line}`;
+  return `  - ${place} \u2014 ${escapeInline(evidence.says)}`;
+};
+var ruleBlock = (rule) => [
+  `- **${escapeInline(cellKey(rule))}**`,
+  `  - Why it is open: ${escapeInline(rule.rationale ?? "")}`,
+  ...rule.evidence.map(evidenceLine),
+  ...rule.recommendation === void 0 ? [] : [`  - Recommended: ${escapeInline(rule.recommendation)}`]
+];
+var undecidedRules = (policy) => policy.rules.filter((rule) => rule.decision === "undecided");
+var renderQuestionsMarkdown = (policy) => {
+  const open2 = undecidedRules(policy);
+  const lines = ["# Open questions", "", `${open2.length} undecided cell(s). One answer settles every cell in a group.`];
+  groupsOf(open2).forEach((group) => lines.push("", `## ${escapeInline(group.title)}`, "", ...group.rules.flatMap(ruleBlock)));
   return lines.join("\n");
 };
 
@@ -21986,7 +22114,11 @@ var DOCUMENT_SCHEMAS = {
   findings: findingsSchema
 };
 var isDocumentKind = (value) => Object.hasOwn(DOCUMENT_SCHEMAS, value);
-var jsonSchemaOf = (kind) => external_exports.toJSONSchema(DOCUMENT_SCHEMAS[kind], { io: "input" });
+var SHAPE_ONLY_NOTE = "Describes the shape of the document only. Rules that span fields or documents (a conditional rule's condition, an undecided rule's rationale, an active entry's operations, include globs, references, missing cells) are enforced by `gatecrasher validate`, which is the authority: a document this schema accepts can still be invalid.";
+var jsonSchemaOf = (kind) => ({
+  ...external_exports.toJSONSchema(DOCUMENT_SCHEMAS[kind], { io: "input" }),
+  description: SHAPE_ONLY_NOTE
+});
 
 // src/node/cli.ts
 var EXIT_OK = 0;
@@ -21998,11 +22130,13 @@ var USAGE = `gatecrasher <command> [options]
   help, --help, -h                                   print this text
 
   validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
-  matrix     [--dir .gatecrasher]                    print the policy as a table
+  matrix     [--dir .gatecrasher] [--entity <id>] [--role <id>]
+                                                     print the policy as a table
+  questions  [--dir .gatecrasher]                    print the undecided cells as one batch for a human
   cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
   report     <findings.json>                         render findings as Markdown
-  schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
+  schema     <model|surface|policy|findings>         print the JSON Schema of a document (shape only; validate is authoritative)`;
 var STANDARD_OUTPUT = {
   out: (text) => process.stdout.write(`${text}
 `),
@@ -22020,10 +22154,26 @@ var validate2 = async (_positionals, options) => {
   options.io.out(options.json ? JSON.stringify(issues, null, 2) : formatIssues(issues));
   return isBlocking(issues, options.strict) ? EXIT_INVALID : EXIT_OK;
 };
+var unknownFilter = (documents, options) => {
+  const entities = new Set(documents.model.entities.map((entity) => entity.id));
+  const roles = new Set(documents.model.roles.map((role) => role.id));
+  if (options.entity !== void 0 && !entities.has(options.entity)) return `unknown entity '${options.entity}'`;
+  if (options.role !== void 0 && !roles.has(options.role)) return `unknown role '${options.role}'`;
+  return void 0;
+};
 var matrix = async (_positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
-  options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface));
+  const problem = unknownFilter(documents, options);
+  if (problem) return usageError(options.io, problem);
+  const filter = { entity: options.entity, role: options.role };
+  options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface, filter));
+  return EXIT_OK;
+};
+var questions = async (_positionals, options) => {
+  const documents = await loadValid(options);
+  if (!documents) return EXIT_INVALID;
+  options.io.out(renderQuestionsMarkdown(documents.policy));
   return EXIT_OK;
 };
 var changedFiles = async (options) => options.files !== void 0 ? options.files : changedFilesSince(process.cwd(), options.base);
@@ -22060,7 +22210,7 @@ var usageError = (io, message) => {
 ${USAGE}`);
   return EXIT_USAGE;
 };
-var COMMANDS = { validate: validate2, matrix, cells, report, schema };
+var COMMANDS = { validate: validate2, matrix, questions, cells, report, schema };
 var parseCli = (argv, io) => {
   const { values, positionals } = parseArgs({
     args: argv,
@@ -22068,6 +22218,8 @@ var parseCli = (argv, io) => {
     options: {
       dir: { type: "string", default: DOCUMENTS_DIR },
       base: { type: "string", default: "origin/main" },
+      entity: { type: "string" },
+      role: { type: "string" },
       files: { type: "string", multiple: true },
       json: { type: "boolean", default: false },
       strict: { type: "boolean", default: false },

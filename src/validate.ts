@@ -2,6 +2,7 @@ import { z } from "zod";
 import { modelSchema, policySchema, surfaceSchema, type Model, type Policy, type Surface } from "./schema.js";
 import { cellKey } from "./cell.js";
 import { isRepoRelative } from "./repoPath.js";
+import { directOperations } from "./performed.js";
 
 export type IssueLevel = "error" | "warning";
 export type Issue = { level: IssueLevel; document: string; path: string; message: string };
@@ -65,11 +66,11 @@ const operationReferenceIssues = (documents: Documents): Issue[] => {
 
 const missingCellIssues = (documents: Documents): Issue[] => {
   const decided = new Set(documents.policy.rules.map(cellKey));
+  const defaulted = new Set(documents.policy.defaults.map((entry) => entry.role));
+  const undefaultedRoles = documents.model.roles.filter((role) => !defaulted.has(role.id));
   const needed = new Set(
-    documents.surface.entries.flatMap((entry) =>
-      entry.operations.flatMap((operation) =>
-        documents.model.roles.map((role) => cellKey({ role: role.id, ...operation })),
-      ),
+    directOperations(documents.surface.entries).flatMap(({ operation }) =>
+      undefaultedRoles.map((role) => cellKey({ role: role.id, entity: operation.entity, action: operation.action })),
     ),
   );
   return [...needed]
@@ -78,7 +79,36 @@ const missingCellIssues = (documents: Documents): Issue[] => {
       level: "error",
       document: "policy",
       path: "rules",
-      message: `no rule for cell ${key}, which an entry point performs`,
+      message: `no rule for cell ${key}, which an entry point performs directly, and the role has no default`,
+    }));
+};
+
+const defaultReferenceIssues = (documents: Documents): Issue[] => {
+  const roles = new Set(documents.model.roles.map((role) => role.id));
+  return documents.policy.defaults.flatMap((entry, index) =>
+    roles.has(entry.role) ? [] : [unknownRef("policy", `defaults.${index}.role`, "role", entry.role)],
+  );
+};
+
+const conditionReferenceIssues = (policy: Policy): Issue[] => {
+  const named = new Set(policy.conditions.map((condition) => condition.id));
+  return policy.rules.flatMap((rule, index) =>
+    rule.conditionRef === undefined || named.has(rule.conditionRef)
+      ? []
+      : [unknownRef("policy", `rules.${index}.conditionRef`, "condition", rule.conditionRef)],
+  );
+};
+
+const unusedConditionIssues = (policy: Policy): Issue[] => {
+  const used = new Set(policy.rules.map((rule) => rule.conditionRef));
+  return policy.conditions
+    .map((condition, index) => ({ condition, index }))
+    .filter(({ condition }) => !used.has(condition.id))
+    .map(({ condition, index }) => ({
+      level: "warning",
+      document: "policy",
+      path: `conditions.${index}`,
+      message: `condition '${condition.id}' is not referenced by any rule`,
     }));
 };
 
@@ -94,15 +124,17 @@ const undecidedIssues = (policy: Policy): Issue[] =>
     }));
 
 const locationIssues = (surface: Surface): Issue[] =>
-  surface.entries
-    .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) => !isRepoRelative(entry.location.file))
-    .map(({ entry, index }) => ({
-      level: "error",
-      document: "surface",
-      path: `entries.${index}.location.file`,
-      message: `'${entry.location.file}' is not a path inside the repository`,
-    }));
+  surface.entries.flatMap((entry, entryIndex) =>
+    entry.locations
+      .map((location, index) => ({ location, index }))
+      .filter(({ location }) => !isRepoRelative(location.file))
+      .map(({ location, index }) => ({
+        level: "error",
+        document: "surface",
+        path: `entries.${entryIndex}.locations.${index}.file`,
+        message: `'${location.file}' is not a path inside the repository`,
+      })),
+  );
 
 export const crossCheck = (documents: Documents): Issue[] => [
   ...locationIssues(documents.surface),
@@ -123,7 +155,20 @@ export const crossCheck = (documents: Documents): Issue[] => [
   ),
   ...duplicateIssues("policy", "action", documents.policy.actions),
   ...duplicateIssues("policy", "cell", documents.policy.rules.map(cellKey)),
+  ...duplicateIssues(
+    "policy",
+    "default",
+    documents.policy.defaults.map((entry) => entry.role),
+  ),
+  ...duplicateIssues(
+    "policy",
+    "condition",
+    documents.policy.conditions.map((condition) => condition.id),
+  ),
   ...ruleReferenceIssues(documents),
+  ...defaultReferenceIssues(documents),
+  ...conditionReferenceIssues(documents.policy),
+  ...unusedConditionIssues(documents.policy),
   ...operationReferenceIssues(documents),
   ...missingCellIssues(documents),
   ...undecidedIssues(documents.policy),

@@ -20,7 +20,7 @@ test("the matrix has a row only for entity/action pairs that a rule or an entry 
 
 test("a pair performed by an entry but missing from the policy shows as unspecified", () => {
   const docs = example();
-  const rows = buildMatrix(docs.model, { ...docs.policy, rules: [] }, docs.surface);
+  const rows = buildMatrix(docs.model, { ...docs.policy, defaults: [], rules: [] }, docs.surface);
   assert.equal(rows.length, 3);
   rows.forEach((row) => Object.values(row.decisions).forEach((decision) => assert.equal(decision, "unspecified")));
 });
@@ -29,7 +29,7 @@ test("the rendered matrix has a header, a separator, one line per row, and a leg
   const docs = example();
   const lines = renderMatrixMarkdown(docs.model, docs.policy, docs.surface).split("\n");
   assert.equal(lines[0], "| entity | action | anonymous | customer | shop\\_owner | admin |");
-  assert.equal(lines[4], "| order | read | — | if | if | **?** |");
+  assert.equal(lines[4], "| order | read | deny\\* | if | if | **?** |");
   assert.match(lines.at(-1) ?? "", /^allow = allowed/);
 });
 

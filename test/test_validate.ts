@@ -54,7 +54,9 @@ test("a conditional rule without a condition is rejected", () => {
   const raw = exampleRaw();
   const rules = [{ role: "customer", entity: "order", action: "read", decision: "conditional" }];
   const { issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "rules", rules) });
-  assert.ok(issues.some((issue) => issue.message === "a conditional rule needs a condition"));
+  assert.ok(
+    issues.some((issue) => issue.message === "a conditional rule needs exactly one of condition or conditionRef"),
+  );
 });
 
 test("ids must be lowercase identifiers", () => {
@@ -85,7 +87,7 @@ test("unknown entities and actions in the surface are errors", () => {
       id: "x",
       kind: "rpc",
       name: "x",
-      location: { file: "a.ts" },
+      locations: [{ file: "a.ts" }],
       auth: "none",
       operations: [{ entity: "invoice", action: "export" }],
     },
@@ -120,11 +122,11 @@ test("duplicate cells, entries, roles and actions are errors", () => {
 
 test("a cell an entry point performs but the policy omits is an error", () => {
   const raw = exampleRaw();
-  const rules = arrayField(raw.policy, "rules").filter((_rule, index) => index !== 0);
+  const rules = arrayField(raw.policy, "rules").filter((_rule, index) => index !== 1);
   const { issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "rules", rules) });
   assert.equal(hasErrors(issues), true);
   assert.deepEqual(messages(issues, "error"), [
-    "no rule for cell anonymous/product/list, which an entry point performs",
+    "no rule for cell customer/product/list, which an entry point performs directly, and the role has no default",
   ]);
 });
 
@@ -153,7 +155,7 @@ test("an entry located outside the repository is an error", () => {
         id: "x",
         kind: "rpc",
         name: "x",
-        location: { file },
+        locations: [{ file: "src/routes/ok.ts" }, { file }],
         auth: "none",
         operations: [{ entity: "order", action: "read" }],
       },
@@ -166,7 +168,7 @@ test("an entry located outside the repository is an error", () => {
 test("an empty policy is an error for every performed cell", () => {
   const raw = exampleRaw();
   const { issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "rules", []) });
-  const roleCount = arrayField(raw.model, "roles").length;
-  const performedPairs = 3;
-  assert.equal(messages(issues, "error").length, roleCount * performedPairs);
+  const rolesWithoutDefault = arrayField(raw.model, "roles").length - arrayField(raw.policy, "defaults").length;
+  const directPairs = 3;
+  assert.equal(messages(issues, "error").length, rolesWithoutDefault * directPairs);
 });

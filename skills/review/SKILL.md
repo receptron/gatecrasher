@@ -29,6 +29,9 @@ to run until it is fixed. Then run `gatecrasher cells --base <base> --json --fai
   it. If it adds or changes an entry point, that entry must be added to `surface.json` **in this
   PR** — report it as a blocking finding.
 - **`entries` and `cells`**: the directly affected entry points and every role's cell for them.
+  A `default-deny` decision is still judged: the diff must not open the door for that role.
+- **`effects`**: indirect operations of the affected entries. Check what the caller now controls
+  in the input that reaches them.
 
 `cells` only sees files that *are* entry points. Widen it by hand: for every changed file that is
 not an entry, find which entries import or call it (shared auth helpers, rule functions,
@@ -38,7 +41,9 @@ affects every entry that uses it — say so explicitly.
 ## 3. Policy changes
 
 If the diff touches `.gatecrasher/policy.json`, list every cell whose decision changed. Any change
-that **widens** access (deny → allow / conditional, a condition loosened, a new role allowed) needs
+that **widens** access (deny → allow / conditional, a condition loosened — including the text of a
+named condition in `conditions`, a role's default removed, an operation re-marked `indirect`, an
+entry marked `inert` or `disabled`, a new role allowed) needs
 an explicit human sign-off; report it as a blocking finding until the PR description explains it.
 If `model.json` gains a sensitive field, check that responses and rules hide it.
 

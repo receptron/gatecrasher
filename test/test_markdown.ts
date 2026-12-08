@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { escapeInline } from "../src/markdown.js";
 import { renderAffectedMarkdown, renderFindingsMarkdown } from "../src/report.js";
 import { findingsSchema, type Findings } from "../src/findings.js";
-import type { Entry, Model, Policy, Surface } from "../src/schema.js";
+import type { Entry, Model, Policy, Rule, Surface } from "../src/schema.js";
+import { renderQuestionsMarkdown } from "../src/questions.js";
 import { renderMatrixMarkdown } from "../src/matrix.js";
 
 test("ordinary text passes through unchanged", () => {
@@ -68,10 +69,10 @@ test("hostile ids cannot break the matrix table even when the model bypassed val
   const model: Model = {
     version: 1,
     app: { name: "x", description: "x" },
-    roles: [{ id: "a|b<img src=x>", description: "d", identifiedBy: "i" }],
+    roles: [{ id: "a|b<img src=x>", kind: "user", description: "d", identifiedBy: "i" }],
     entities: [{ id: "e|x", store: "s", owner: "o", sensitiveFields: [] }],
   };
-  const policy: Policy = { version: 1, actions: ["r|w"], rules: [] };
+  const policy: Policy = { version: 1, actions: ["r|w"], defaults: [], conditions: [], rules: [] };
   const surface: Surface = {
     version: 1,
     include: ["src/**"],
@@ -79,10 +80,11 @@ test("hostile ids cannot break the matrix table even when the model bypassed val
       {
         id: "i",
         kind: "rpc",
+        status: "active",
         name: "n",
-        location: { file: "a.ts" },
+        locations: [{ file: "a.ts" }],
         auth: "a",
-        operations: [{ entity: "e|x", action: "r|w" }],
+        operations: [{ entity: "e|x", action: "r|w", indirect: false }],
       },
     ],
   };
@@ -95,20 +97,49 @@ test("hostile surface values cannot break the affected-cells table", () => {
   const entry = (text: string): Entry => ({
     id: `id${text}`,
     kind: "http",
+    status: "active",
     name: "n",
-    location: { file: `f${text}` },
+    locations: [{ file: `f${text}` }],
     auth: `a${text}`,
-    operations: [{ entity: "order", action: "read" }],
+    operations: [{ entity: "order", action: "read", indirect: false }],
   });
   HOSTILE.forEach((text) => {
     const rendered = renderAffectedMarkdown({
       entries: [entry(text)],
       cells: [{ role: "customer", entity: "order", action: "read", decision: "deny", entries: [`id${text}`] }],
+      effects: [{ entity: "order", action: "update", entry: `id${text}`, via: `v${text}` }],
       uncoveredFiles: [`u${text}`],
     });
     const tableRows = rendered.split("\n").filter((line) => line.startsWith("| customer"));
     assert.equal(tableRows.length, 1, JSON.stringify(text));
     assert.equal(tableRows[0]?.split(/(?<!\\)\|/).length, 7, JSON.stringify(text));
     assert.ok(!/(?<!\\)<img/.test(rendered));
+  });
+});
+
+test("hostile policy values cannot break the questions batch", () => {
+  const rule = (text: string): Rule => ({
+    role: `r${text}`,
+    entity: "e",
+    action: "a",
+    decision: "undecided",
+    rationale: `why${text}`,
+    evidence: [{ file: `f${text}`, line: 2, says: `s${text}` }],
+    recommendation: `rec${text}`,
+    question: `q${text}`,
+  });
+  const policy = (text: string): Policy => ({
+    version: 1,
+    actions: ["a"],
+    defaults: [],
+    conditions: [],
+    rules: [rule(text)],
+  });
+  const baseline = lineCount(renderQuestionsMarkdown(policy("")));
+  HOSTILE.forEach((text) => {
+    const rendered = renderQuestionsMarkdown(policy(text));
+    assert.equal(lineCount(rendered), baseline, JSON.stringify(text));
+    assert.ok(!/(?<!\\)<img/.test(rendered), JSON.stringify(text));
+    assert.ok(!rendered.split("\n").some((line) => line.startsWith("# forged") || line.startsWith("- forged")));
   });
 });

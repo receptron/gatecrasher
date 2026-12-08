@@ -30,6 +30,12 @@ do**, then compare with the policy cell:
   handlers) and compares against server-side truth, not a value the caller sent.
 - For conditional cells, the condition is the test: is it enforced exactly, or a weaker version
   (tenant checked but not owner; owner checked on read but not on update)?
+- Cells shown as `deny*` are denied by the role's default. Check them like any other: the default
+  claims the role cannot reach the operation at all, and a door that lets it through is a finding.
+- For each **indirect** operation (`indirect: true`, and every operation of a trigger or schedule
+  entry), ask what the caller controls: which input fields reach the write, and whether a caller
+  can make server code do on their behalf what their own cell forbids.
+- Entries marked `inert` or `disabled`: confirm they really are unreachable.
 
 ## 2. The patterns to hunt for
 
