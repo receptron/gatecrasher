@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { escapeInline } from "../src/markdown.js";
 import { renderAffectedMarkdown, renderFindingsMarkdown } from "../src/report.js";
 import { findingsSchema, type Findings } from "../src/findings.js";
-import type { Entry, Model, Policy, Surface } from "../src/schema.js";
+import type { Entry, Model, Policy, Rule, Surface } from "../src/schema.js";
+import { renderQuestionsMarkdown } from "../src/questions.js";
 import { renderMatrixMarkdown } from "../src/matrix.js";
 
 test("ordinary text passes through unchanged", () => {
@@ -113,5 +114,32 @@ test("hostile surface values cannot break the affected-cells table", () => {
     assert.equal(tableRows.length, 1, JSON.stringify(text));
     assert.equal(tableRows[0]?.split(/(?<!\\)\|/).length, 7, JSON.stringify(text));
     assert.ok(!/(?<!\\)<img/.test(rendered));
+  });
+});
+
+test("hostile policy values cannot break the questions batch", () => {
+  const rule = (text: string): Rule => ({
+    role: `r${text}`,
+    entity: "e",
+    action: "a",
+    decision: "undecided",
+    rationale: `why${text}`,
+    evidence: [{ file: `f${text}`, line: 2, says: `s${text}` }],
+    recommendation: `rec${text}`,
+    question: `q${text}`,
+  });
+  const policy = (text: string): Policy => ({
+    version: 1,
+    actions: ["a"],
+    defaults: [],
+    conditions: [],
+    rules: [rule(text)],
+  });
+  const baseline = lineCount(renderQuestionsMarkdown(policy("")));
+  HOSTILE.forEach((text) => {
+    const rendered = renderQuestionsMarkdown(policy(text));
+    assert.equal(lineCount(rendered), baseline, JSON.stringify(text));
+    assert.ok(!/(?<!\\)<img/.test(rendered), JSON.stringify(text));
+    assert.ok(!rendered.split("\n").some((line) => line.startsWith("# forged") || line.startsWith("- forged")));
   });
 });
