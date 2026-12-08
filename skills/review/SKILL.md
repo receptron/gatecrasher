@@ -6,7 +6,9 @@ argument-hint: "[PR number | base branch, default: origin/main]"
 
 # /gatecrasher:review — what did this change do to who-can-do-what?
 
-The CLI used below is `GC="node ${CLAUDE_PLUGIN_ROOT}/dist/gatecrasher.mjs"`.
+In this file, `gatecrasher <command>` means `node "${CLAUDE_PLUGIN_ROOT}/dist/gatecrasher.mjs" <command>`.
+Write that full command every time: shell variables do not carry over between commands, and zsh does
+not word-split `$VAR`.
 
 ## 1. Get the change
 
@@ -19,9 +21,9 @@ If `.gatecrasher/` does not exist, stop and suggest `/gatecrasher:init`.
 
 ## 2. Map it mechanically
 
-Run `$GC validate` on the head. If it fails, each error is a blocking finding — typically an entry
+Run `gatecrasher validate` on the head. If it fails, each error is a blocking finding — typically an entry
 point added without rules for its cells; the PR must update `.gatecrasher/` — and `cells` will refuse
-to run until it is fixed. Then run `$GC cells --base <base> --json --fail-on-uncovered`.
+to run until it is fixed. Then run `gatecrasher cells --base <base> --json --fail-on-uncovered`.
 
 - **Exit 2 / `uncoveredFiles`**: a changed file can define entry points but none is listed. Read
   it. If it adds or changes an entry point, that entry must be added to `surface.json` **in this
@@ -52,7 +54,7 @@ Refute every blocking finding once before reporting it (see the audit skill, §4
 ## 5. Report
 
 Write `.gatecrasher/findings/<YYYY-MM-DD>-pr-<n>.json` (scope `PR #<n>` or the branch name) and
-render it with `$GC report`. In the reply, lead with **blocking / not blocking**, then findings by
+render it with `gatecrasher report`. In the reply, lead with **blocking / not blocking**, then findings by
 severity, then the list of cells reviewed — the reviewer must be able to see what was and was not
 covered.
 

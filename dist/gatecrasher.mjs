@@ -21633,7 +21633,9 @@ var entrySchema = external_exports.object({
 });
 var surfaceSchema = external_exports.object({
   version: external_exports.literal(1),
-  include: external_exports.array(external_exports.string().min(1)).default([]).describe("Globs of files that can define entry points; a changed file matching one but listed nowhere is flagged"),
+  include: external_exports.array(
+    external_exports.string().min(1).refine((glob) => !glob.includes("\\"), "use '/' in include globs, not '\\'")
+  ).min(1).describe("Globs of files that can define entry points; a changed file matching one but listed nowhere is flagged"),
   entries: external_exports.array(entrySchema)
 });
 var decisionSchema = external_exports.enum(["allow", "deny", "conditional", "undecided"]);
@@ -21877,7 +21879,6 @@ var cellsOf = (entries, model, policy) => {
   return [...cells2.values()];
 };
 var uncovered = (surface, changed) => {
-  if (surface.include.length === 0) return [];
   const isCandidate = (0, import_picomatch.default)(surface.include, { dot: true });
   const listed = new Set(surface.entries.map((entry) => normalizePath(entry.location.file)));
   return changed.filter((file2) => isCandidate(file2) && !listed.has(file2));
@@ -21984,6 +21985,8 @@ var EXIT_UNCOVERED = 2;
 var EXIT_USAGE = 64;
 var USAGE = `gatecrasher <command> [options]
 
+  help, --help, -h                                   print this text
+
   validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
   matrix     [--dir .gatecrasher]                    print the policy as a table
   cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
@@ -22058,15 +22061,20 @@ var parseCli = (argv, io) => {
       files: { type: "string" },
       json: { type: "boolean", default: false },
       strict: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
       "fail-on-uncovered": { type: "boolean", default: false }
     }
   });
   const [name, ...rest] = positionals;
   const options = { ...values, failOnUncovered: values["fail-on-uncovered"], io };
-  return { name, positionals: rest, options };
+  return { name, positionals: rest, options, help: values.help || name === "help" };
 };
 var main = async (argv, io = STANDARD_OUTPUT) => {
-  const { name, positionals, options } = parseCli(argv, io);
+  const { name, positionals, options, help } = parseCli(argv, io);
+  if (help) {
+    io.out(USAGE);
+    return EXIT_OK;
+  }
   const command = name === void 0 ? void 0 : COMMANDS[name];
   if (!command) return usageError(io, name === void 0 ? "missing command" : `unknown command '${name}'`);
   return command(positionals, options);

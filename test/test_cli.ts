@@ -77,6 +77,15 @@ test("cells --json prints a parseable result", async () => {
   assert.equal(JSON.parse(out).cells.length, 4);
 });
 
+test("help, --help and -h print the usage and succeed", async () => {
+  const invocations = [["help"], ["--help"], ["-h"], ["validate", "--help"]];
+  const results = await Promise.all(invocations.map((argv) => runCli(argv)));
+  results.forEach(({ code, out }, index) => {
+    assert.equal(code, 0, invocations[index]?.join(" "));
+    assert.match(out, /^gatecrasher <command>/);
+  });
+});
+
 test("unknown commands and bad schema kinds are usage errors", async () => {
   assert.equal((await runCli(["nope"])).code, 64);
   assert.equal((await runCli([])).code, 64);

@@ -21,6 +21,24 @@ test("non-object and empty inputs are rejected per document", () => {
   });
 });
 
+test("surface include must list at least one forward-slash glob", () => {
+  const raw = exampleRaw();
+  const cases: [unknown, string][] = [
+    [[], "include"],
+    [undefined, "include"],
+    [["src\\routes\\**\\*.ts"], "include.0"],
+    [[""], "include.0"],
+  ];
+  cases.forEach(([include, path]) => {
+    const { documents, issues } = parseDocuments({ ...raw, surface: withField(raw.surface, "include", include) });
+    assert.equal(documents, undefined, JSON.stringify(include));
+    assert.ok(
+      issues.some((issue) => issue.document === "surface" && issue.path === path),
+      JSON.stringify(include),
+    );
+  });
+});
+
 test("a wrong version is rejected", () => {
   const raw = exampleRaw();
   const { issues } = parseDocuments({ ...raw, policy: withField(raw.policy, "version", 2) });

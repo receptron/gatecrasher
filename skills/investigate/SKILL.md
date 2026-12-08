@@ -6,7 +6,9 @@ argument-hint: "\"<feature or question>\" [--fix]"
 
 # /gatecrasher:investigate — follow one feature all the way down
 
-The CLI used below is `GC="node ${CLAUDE_PLUGIN_ROOT}/dist/gatecrasher.mjs"`.
+In this file, `gatecrasher <command>` means `node "${CLAUDE_PLUGIN_ROOT}/dist/gatecrasher.mjs" <command>`.
+Write that full command every time: shell variables do not carry over between commands, and zsh does
+not word-split `$VAR`.
 
 ## 1. Pin the question
 
@@ -41,5 +43,5 @@ that the result is from reading, not running. Each scenario ends as **exploitabl
 ## 5. Report
 
 Write `.gatecrasher/findings/<YYYY-MM-DD>-<slug>.json` (scope `feature: <name>`) and render it with
-`$GC report`. Reply with the answer to the user's question first, then each scenario's outcome,
+`gatecrasher report`. Reply with the answer to the user's question first, then each scenario's outcome,
 then what was fixed and verified, and what remains unknown.

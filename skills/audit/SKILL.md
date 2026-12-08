@@ -6,15 +6,17 @@ argument-hint: "[entity or entry id to limit the scope]"
 
 # /gatecrasher:audit — compare what the code allows with what the policy says
 
-The CLI used below is `GC="node ${CLAUDE_PLUGIN_ROOT}/dist/gatecrasher.mjs"`.
+In this file, `gatecrasher <command>` means `node "${CLAUDE_PLUGIN_ROOT}/dist/gatecrasher.mjs" <command>`.
+Write that full command every time: shell variables do not carry over between commands, and zsh does
+not word-split `$VAR`.
 
 This skill **does not fix anything**. It produces findings a human can check, each with evidence
 and a concrete path to exploit it. Fixing is `/gatecrasher:investigate`.
 
 ## 0. Preconditions
 
-Run `$GC validate`. If `.gatecrasher/` is missing or has errors, stop and suggest
-`/gatecrasher:init`. Run `$GC matrix` and keep it in view. Check that the surface is current: list
+Run `gatecrasher validate`. If `.gatecrasher/` is missing or has errors, stop and suggest
+`/gatecrasher:init`. Run `gatecrasher matrix` and keep it in view. Check that the surface is current: list
 files matching `surface.include` and flag any that no entry references (they may be new doors).
 
 ## 1. Judge every cell an entry point performs
@@ -48,7 +50,7 @@ do**, then compare with the policy cell:
 
 For more than ~20 entries, split by entity or directory and run subagents in parallel. Give each
 the three documents, its slice of entries, the table above, and the `findings` schema
-(`$GC schema findings`). Ask for findings with evidence only — no fixes.
+(`gatecrasher schema findings`). Ask for findings with evidence only — no fixes.
 
 ## 4. Refute before reporting
 
@@ -60,8 +62,8 @@ blocks the path. Keep the finding only if the refutation fails, and say what was
 ## 5. Write the result
 
 - `.gatecrasher/findings/<YYYY-MM-DD>-audit.json` (scope `full audit` or the limited scope), valid
-  against `$GC schema findings`
-- `$GC report <that file> > .gatecrasher/findings/<YYYY-MM-DD>-audit.md`
+  against `gatecrasher schema findings`
+- `gatecrasher report <that file> > .gatecrasher/findings/<YYYY-MM-DD>-audit.md`
 
 Severity: **critical** — any user can read or change other users' sensitive data or act as
 another role; **high** — the same, limited to a tenant or needing an uncommon role; **medium** —

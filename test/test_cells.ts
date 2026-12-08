@@ -87,8 +87,6 @@ test("nested and dot paths under include globs count as candidates", () => {
   assert.deepEqual(result.uncoveredFiles, ["src/routes/admin/.hidden.ts", "src/routes/admin/users.ts"]);
 });
 
-test("without include globs nothing is flagged as uncovered", () => {
-  const docs = example();
-  const surface = { ...docs.surface, include: [] };
-  assert.deepEqual(run(["src/routes/refunds.ts"], surface).uncoveredFiles, []);
+test("a changed file outside every include glob is not flagged", () => {
+  assert.deepEqual(run(["src/lib/db.ts", "README.md"]).uncoveredFiles, []);
 });

@@ -53,8 +53,13 @@ export const entrySchema = z.object({
 export const surfaceSchema = z.object({
   version: z.literal(1),
   include: z
-    .array(z.string().min(1))
-    .default([])
+    .array(
+      z
+        .string()
+        .min(1)
+        .refine((glob) => !glob.includes("\\"), "use '/' in include globs, not '\\'"),
+    )
+    .min(1)
     .describe("Globs of files that can define entry points; a changed file matching one but listed nowhere is flagged"),
   entries: z.array(entrySchema),
 });

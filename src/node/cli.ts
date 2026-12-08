@@ -20,6 +20,8 @@ const EXIT_USAGE = 64;
 
 const USAGE = `gatecrasher <command> [options]
 
+  help, --help, -h                                   print this text
+
   validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
   matrix     [--dir .gatecrasher]                    print the policy as a table
   cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
@@ -104,10 +106,9 @@ const usageError = (io: Output, message: string): number => {
 
 const COMMANDS: Record<string, Command> = { validate, matrix, cells, report, schema };
 
-const parseCli = (
-  argv: string[],
-  io: Output,
-): { name: string | undefined; positionals: string[]; options: Options } => {
+type ParsedCli = { name: string | undefined; positionals: string[]; options: Options; help: boolean };
+
+const parseCli = (argv: string[], io: Output): ParsedCli => {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -117,16 +118,21 @@ const parseCli = (
       files: { type: "string" },
       json: { type: "boolean", default: false },
       strict: { type: "boolean", default: false },
+      help: { type: "boolean", short: "h", default: false },
       "fail-on-uncovered": { type: "boolean", default: false },
     },
   });
   const [name, ...rest] = positionals;
   const options = { ...values, failOnUncovered: values["fail-on-uncovered"], io };
-  return { name, positionals: rest, options };
+  return { name, positionals: rest, options, help: values.help || name === "help" };
 };
 
 export const main = async (argv: string[], io: Output = STANDARD_OUTPUT): Promise<number> => {
-  const { name, positionals, options } = parseCli(argv, io);
+  const { name, positionals, options, help } = parseCli(argv, io);
+  if (help) {
+    io.out(USAGE);
+    return EXIT_OK;
+  }
   const command = name === undefined ? undefined : COMMANDS[name];
   if (!command) return usageError(io, name === undefined ? "missing command" : `unknown command '${name}'`);
   return command(positionals, options);

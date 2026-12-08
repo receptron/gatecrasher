@@ -27,7 +27,6 @@ const cellsOf = (entries: Entry[], model: Model, policy: Policy): AffectedCell[]
 };
 
 const uncovered = (surface: Surface, changed: string[]): string[] => {
-  if (surface.include.length === 0) return [];
   const isCandidate = picomatch(surface.include, { dot: true });
   const listed = new Set(surface.entries.map((entry) => normalizePath(entry.location.file)));
   return changed.filter((file) => isCandidate(file) && !listed.has(file));
