@@ -11,7 +11,27 @@ const LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 const SEED = 20261209;
 const CASES = 5000;
 const MAX_PIECES = 12;
-const PIECES = ["`", "``", "```", "a", "_", "__", "日", "1", "|", "\\", " ", "<", "\n", "*", "#", "x.ts:1", "\r\n"];
+const PIECES = [
+  "`",
+  "``",
+  "```",
+  "a",
+  "_",
+  "__",
+  "日",
+  "𝒜",
+  "1",
+  "\\`",
+  "|",
+  "\\",
+  " ",
+  "<",
+  "\n",
+  "*",
+  "#",
+  "x.ts:1",
+  "\r\n",
+];
 
 const collapse = (text: string): string => text.replace(LINE_BREAK, " ");
 
@@ -33,7 +53,11 @@ const generate = (count: number): string[] =>
     { state: SEED, out: [] },
   ).out;
 
-// What a CommonMark renderer shows for the subset escapeInline emits; undefined when it would interpret markup.
+const CODE_START = "\u0001";
+const CODE_END = "\u0002";
+
+// What a CommonMark renderer shows for the subset escapeInline emits, code spans marked;
+// undefined when it would interpret any other markup.
 const decodeCode = (out: string, fenceLength: number): { text: string; rest: string } | undefined => {
   const close = new RegExp(`(?<!\`)\`{${fenceLength}}(?!\`)`).exec(out.slice(fenceLength));
   if (!close) return undefined;
@@ -43,39 +67,65 @@ const decodeCode = (out: string, fenceLength: number): { text: string; rest: str
 };
 
 const isWord = (character: string): boolean => /^[\p{L}\p{N}]$/u.test(character);
+const firstCharacter = (text: string): string => Array.from(text.slice(0, 2))[0] ?? "";
 
 const prefixed = (head: string, rest: string | undefined): string | undefined =>
   rest === undefined ? undefined : head + rest;
 
-const decode = (out: string, previous = ""): string | undefined => {
+const decodeEscape = (out: string): string | undefined => {
+  const escaped = out[1];
+  if (escaped === undefined || !SPECIAL.includes(escaped)) return undefined;
+  return prefixed(escaped, decode(out.slice(2), escaped));
+};
+
+const decodeSpan = (out: string): string | undefined => {
+  const code = decodeCode(out, /^`+/.exec(out)?.[0].length ?? 1);
+  if (code === undefined || code.text.includes("|")) return undefined;
+  return prefixed(`${CODE_START}${code.text}${CODE_END}`, decode(code.rest, "`"));
+};
+
+function decode(out: string, previous = ""): string | undefined {
   if (out === "") return "";
-  const first = out[0] ?? "";
-  if (first === "\\") {
-    const escaped = out[1];
-    if (escaped === undefined || !SPECIAL.includes(escaped)) return undefined;
-    const rest = decode(out.slice(2), escaped);
-    return rest === undefined ? undefined : escaped + rest;
-  }
-  if (first === "`") {
-    const code = decodeCode(out, /^`+/.exec(out)?.[0].length ?? 1);
-    const rest = code && decode(code.rest, "`");
-    return code === undefined || rest === undefined || code.text.includes("|") ? undefined : code.text + rest;
-  }
-  if (first === "_" && isWord(previous) && isWord(out[1] ?? "")) return prefixed(first, decode(out.slice(1), first));
-  if (SPECIAL.includes(first) || first === "\n") return undefined;
-  return prefixed(first, decode(out.slice(1), first));
+  const first = firstCharacter(out);
+  if (first === "\\") return decodeEscape(out);
+  if (first === "`") return decodeSpan(out);
+  const rest = out.slice(first.length);
+  if (first === "_" && !(isWord(previous) && isWord(firstCharacter(rest)))) return undefined;
+  if (first !== "_" && (SPECIAL.includes(first) || first === "\n")) return undefined;
+  return prefixed(first, decode(rest, first));
+}
+
+// Reference for what the input should show, written independently of src/markdown.ts:
+// a backslash escapes the ASCII punctuation after it; an unescaped backtick run closes at the
+// next run of the same length; a span holding a pipe or only spaces is shown as typed.
+const ASCII_PUNCTUATION = /^[!-/:-@[-`{-~]$/;
+
+const referenceSpan = (flat: string, at: number): { shown: string; next: number } => {
+  const fence = /^`+/.exec(flat.slice(at))?.[0] ?? "`";
+  const close = new RegExp(`(?<!\`)\`{${fence.length}}(?!\`)`).exec(flat.slice(at + fence.length));
+  if (!close) return { shown: fence, next: at + fence.length };
+  const content = flat.slice(at + fence.length, at + fence.length + close.index);
+  const next = at + fence.length + close.index + fence.length;
+  const literal = content.includes("|") || content.trim() === "";
+  return { shown: literal ? flat.slice(at, next) : `${CODE_START}${content}${CODE_END}`, next };
+};
+
+const reference = (flat: string, at = 0): string => {
+  if (at >= flat.length) return "";
+  const character = flat[at] ?? "";
+  if (character === "\\" && ASCII_PUNCTUATION.test(flat[at + 1] ?? ""))
+    return flat.slice(at, at + 2) + reference(flat, at + 2);
+  if (character !== "`") return character + reference(flat, at + 1);
+  const span = referenceSpan(flat, at);
+  return span.shown + reference(flat, span.next);
 };
 
 const previousEscape = (text: string): string => collapse(text).replace(/[\\`*_[\]<>|~&#!]/g, (c) => `\\${c}`);
 
-const withoutBackticks = (text: string): string => text.replaceAll("`", "");
-
-test(`generated text renders as its own characters, with no markup but code spans (seed ${SEED})`, () => {
+test(`generated text shows exactly as typed, code spans included, with no other markup (seed ${SEED})`, () => {
   generate(CASES).forEach((text) => {
     const out = escapeInline(text);
-    const shown = decode(out);
-    assert.ok(shown !== undefined, JSON.stringify({ text, out }));
-    assert.equal(withoutBackticks(shown), withoutBackticks(collapse(text)), JSON.stringify({ text, out }));
+    assert.equal(decode(out), reference(collapse(text)), JSON.stringify({ text, out }));
   });
 });
 
@@ -93,6 +143,9 @@ test("paired backticks become code spans; unpaired ones and spans holding a pipe
   assert.equal(escapeInline("un`paired"), "un\\`paired");
   assert.equal(escapeInline("`a|b`"), "\\`a\\|b\\`");
   assert.equal(escapeInline("` `"), "\\` \\`");
+  assert.equal(escapeInline("\\`a\\`"), "\\\\\\`a\\\\\\`");
+  assert.equal(escapeInline("`a\\`"), "`a\\`");
+  assert.equal(escapeInline("\\\\`a`"), "\\\\\\\\`a`");
   assert.equal(escapeInline("`<img src=x>`"), "`<img src=x>`");
 });
 
@@ -103,6 +156,7 @@ test("only an underscore between letters or digits is left unescaped", () => {
     escapeInline("redirect_uri stripe_regions_jp.tip 日本_語 a1_2b"),
     "redirect_uri stripe_regions_jp.tip 日本_語 a1_2b",
   );
+  assert.equal(escapeInline("a_𝒜b 𝒜_b"), "a_𝒜b 𝒜_b");
   ["_lead", "trail_", "a__b", "a _b", "a_ b", "(a)_b", "a_.b", "_", "a_`b`"].forEach((text) =>
     assert.match(escapeInline(text), /\\_/, text),
   );

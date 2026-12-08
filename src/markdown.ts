@@ -9,7 +9,8 @@ const WORD_CHARACTER = /[\p{L}\p{N}]/u;
 
 // CommonMark: an underscore between two letters or digits can neither open nor close emphasis.
 const isIntraword = (text: string, offset: number): boolean =>
-  WORD_CHARACTER.test(text[offset - 1] ?? "") && WORD_CHARACTER.test(text[offset + 1] ?? "");
+  WORD_CHARACTER.test(Array.from(text.slice(0, offset)).at(-1) ?? "") &&
+  WORD_CHARACTER.test(Array.from(text.slice(offset + 1, offset + 3))[0] ?? "");
 
 const escapeText = (text: string): string =>
   text.replace(MARKDOWN_SPECIAL, (character, offset: number) =>
@@ -21,12 +22,19 @@ const backtickRuns = (text: string): Range[] =>
 
 const runLength = (run: Range): number => run.end - run.start;
 
-// CommonMark pairing: a run opens a span that closes at the next run of the same length.
+const backslashesBefore = (text: string, index: number): number => /\\*$/.exec(text.slice(0, index))?.[0].length ?? 0;
+
+// Outside a code span a backslash escapes the backtick after it; inside one, backslashes are literal.
+const opener = (text: string, run: Range): Range =>
+  backslashesBefore(text, run.start) % 2 === 1 ? { start: run.start + 1, end: run.end } : run;
+
+// CommonMark pairing: an unescaped run opens a span that closes at the next run of the same length.
 const codeSpans = (text: string): CodeSpan[] => {
   const runs = backtickRuns(text);
   const initial: { spans: CodeSpan[]; after: number } = { spans: [], after: 0 };
-  return runs.reduce((state, open, index) => {
-    if (open.start < state.after) return state;
+  return runs.reduce((state, run, index) => {
+    const open = opener(text, run);
+    if (open.start < state.after || runLength(open) === 0) return state;
     const close = runs.slice(index + 1).find((run) => runLength(run) === runLength(open));
     if (!close) return state;
     const span = { start: open.start, end: close.end, content: text.slice(open.end, close.start) };
