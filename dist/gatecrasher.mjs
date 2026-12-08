@@ -21921,7 +21921,7 @@ var formatIssues = (issues) => {
 };
 
 // src/markdown.ts
-var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
+var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!@]|:(?=\/\/)|(?<=www)\./gi;
 var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 var BACKTICK_RUN = /`+/g;
 var WORD_CHARACTER = /[\p{L}\p{N}]/u;

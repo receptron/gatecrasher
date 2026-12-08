@@ -1,4 +1,5 @@
-const MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
+// GFM links bare `scheme://`, `www.` and emails; escaping that colon, dot or @ shows the same text unlinked.
+const MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!@]|:(?=\/\/)|(?<=www)\./gi;
 const LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 const BACKTICK_RUN = /`+/g;
 

@@ -7,6 +7,7 @@ import type { Model, Policy, Surface } from "../src/schema.js";
 import { findingsSchema } from "../src/findings.js";
 
 const SPECIAL = "\\`*_[]<>|~&#!";
+const LINK_DELIMITERS = ":.@";
 const LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 const SEED = 20261209;
 const CASES = 5000;
@@ -32,6 +33,15 @@ const PIECES = [
   "x.ts:1",
   "\t",
   "\r\n",
+  "@",
+  "http://",
+  "ftp",
+  ":",
+  "//",
+  "www.",
+  "WwW.",
+  "w",
+  ".",
 ];
 
 const collapse = (text: string): string => text.replace(LINE_BREAK, " ");
@@ -58,7 +68,7 @@ const CODE_START = "\u0001";
 const CODE_END = "\u0002";
 
 // What a CommonMark renderer shows for the subset escapeInline emits, code spans marked;
-// undefined when it would interpret any other markup.
+// undefined when it would interpret any other markup, GFM autolinks included.
 const decodeCode = (out: string, fenceLength: number): { text: string; rest: string } | undefined => {
   const close = new RegExp(`(?<!\`)\`{${fenceLength}}(?!\`)`).exec(out.slice(fenceLength));
   if (!close) return undefined;
@@ -75,7 +85,7 @@ const prefixed = (head: string, rest: string | undefined): string | undefined =>
 
 const decodeEscape = (out: string): string | undefined => {
   const escaped = out[1];
-  if (escaped === undefined || !SPECIAL.includes(escaped)) return undefined;
+  if (escaped === undefined || !(SPECIAL + LINK_DELIMITERS).includes(escaped)) return undefined;
   return prefixed(escaped, decode(out.slice(2), escaped));
 };
 
@@ -85,12 +95,16 @@ const decodeSpan = (out: string): string | undefined => {
   return prefixed(`${CODE_START}${code.text}${CODE_END}`, decode(code.rest, "`"));
 };
 
+// Stricter than GFM, which also wants a domain after the delimiter and a boundary before www.
+const isAutolinkStart = (out: string): boolean => out.startsWith("@") || out.startsWith("://") || /^www\./i.test(out);
+
 function decode(out: string, previous = ""): string | undefined {
   if (out === "") return "";
   const first = firstCharacter(out);
   if (first === "\\") return decodeEscape(out);
   if (first === "`") return decodeSpan(out);
   const rest = out.slice(first.length);
+  if (isAutolinkStart(out)) return undefined;
   if (first === "_" && !(isWord(previous) && isWord(firstCharacter(rest)))) return undefined;
   if (first !== "_" && (SPECIAL.includes(first) || first === "\n")) return undefined;
   return prefixed(first, decode(rest, first));
@@ -130,9 +144,9 @@ test(`generated text shows exactly as typed, code spans included, with no other 
   });
 });
 
-test(`text without a backtick or an underscore is escaped exactly as before (seed ${SEED})`, () => {
+test(`text without a backtick, an underscore or a link delimiter is escaped exactly as before (seed ${SEED})`, () => {
   generate(CASES)
-    .map((text) => text.replaceAll("`", "").replaceAll("_", ""))
+    .map((text) => text.replace(/[`_:@.]/g, ""))
     .forEach((text) => assert.equal(escapeInline(text), previousEscape(text), JSON.stringify(text)));
 });
 
@@ -149,6 +163,18 @@ test("paired backticks become code spans; unpaired ones and spans holding a pipe
   assert.equal(escapeInline("`a\\`"), "`a\\`");
   assert.equal(escapeInline("\\\\`a`"), "\\\\\\\\`a`");
   assert.equal(escapeInline("`<img src=x>`"), "`<img src=x>`");
+});
+
+test("bare URLs and email addresses show as typed but are not links", () => {
+  assert.equal(escapeInline("http://attacker.test/x"), "http\\://attacker.test/x");
+  assert.equal(escapeInline("https://a.test and ftp://a.test"), "https\\://a.test and ftp\\://a.test");
+  assert.equal(escapeInline("www.attacker.test (WWW.a.test)"), "www\\.attacker.test (WWW\\.a.test)");
+  assert.equal(escapeInline("mail me@attacker.test"), "mail me\\@attacker.test");
+  assert.equal(escapeInline("mailto:me@a.test xmpp:me@a.test"), "mailto:me\\@a.test xmpp:me\\@a.test");
+  assert.equal(escapeInline("a_www.a.test"), "a_www\\.a.test");
+  assert.equal(escapeInline("[x](http://a.test) <http://a.test>"), "\\[x\\](http\\://a.test) \\<http\\://a.test\\>");
+  assert.equal(escapeInline("x.ts:1 a.b c:/d"), "x.ts:1 a.b c:/d");
+  assert.equal(escapeInline("`http://a.test me@a.test`"), "`http://a.test me@a.test`");
 });
 
 const CODE_HOSTILE = ["`\n# forged`", "`a\r\n- forged`", "`|`", "`` ` ``", "`<img src=x>`", "`\\`", "```"];
