@@ -21591,6 +21591,33 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// src/repoPath.ts
+var resolveSegments = (segments) => segments.reduce((kept, segment) => {
+  if (segment === "" || segment === ".") return kept;
+  const last = kept.at(-1);
+  if (segment === ".." && last !== void 0 && last !== "..") return kept.slice(0, -1);
+  return [...kept, segment];
+}, []);
+var normalizePath = (file2) => {
+  const unified = file2.replaceAll("\\", "/");
+  const root = unified.startsWith("/") ? "/" : "";
+  const joined = resolveSegments(unified.split("/")).join("/");
+  return root + joined || ".";
+};
+var isRepoRelative = (file2) => {
+  const normalized = normalizePath(file2);
+  const outside = normalized === "." || normalized === ".." || normalized.startsWith("../");
+  return !(outside || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized));
+};
+
+// src/includeGlob.ts
+var PERMITTED_GLOB = /^[A-Za-z0-9_.\-/*@+]+$/;
+var isPermittedIncludeGlob = (glob) => {
+  if (!PERMITTED_GLOB.test(glob)) return false;
+  const segments = glob.split("/");
+  return isRepoRelative(glob) && !segments.includes("..") && !segments.includes(".");
+};
+
 // src/schema.ts
 var idSchema = external_exports.string().regex(/^[a-z][a-z0-9_.-]*$/, "lowercase letters, digits, '_', '.', '-'; must start with a letter");
 var roleSchema = external_exports.object({
@@ -21634,7 +21661,10 @@ var entrySchema = external_exports.object({
 var surfaceSchema = external_exports.object({
   version: external_exports.literal(1),
   include: external_exports.array(
-    external_exports.string().min(1).refine((glob) => !glob.includes("\\"), "use '/' in include globs, not '\\'")
+    external_exports.string().refine(
+      isPermittedIncludeGlob,
+      "include globs must be positive and repository-relative, use '/', and contain only letters, digits and _ . - / * @ +"
+    )
   ).min(1).describe("Globs of files that can define entry points; a changed file matching one but listed nowhere is flagged"),
   entries: external_exports.array(entrySchema)
 });
@@ -21661,25 +21691,6 @@ var policySchema = external_exports.object({
 
 // src/cell.ts
 var cellKey = (cell) => `${cell.role}/${cell.entity}/${cell.action}`;
-
-// src/repoPath.ts
-var resolveSegments = (segments) => segments.reduce((kept, segment) => {
-  if (segment === "" || segment === ".") return kept;
-  const last = kept.at(-1);
-  if (segment === ".." && last !== void 0 && last !== "..") return kept.slice(0, -1);
-  return [...kept, segment];
-}, []);
-var normalizePath = (file2) => {
-  const unified = file2.replaceAll("\\", "/");
-  const root = unified.startsWith("/") ? "/" : "";
-  const joined = resolveSegments(unified.split("/")).join("/");
-  return root + joined || ".";
-};
-var isRepoRelative = (file2) => {
-  const normalized = normalizePath(file2);
-  const outside = normalized === "." || normalized === ".." || normalized.startsWith("../");
-  return !(outside || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized));
-};
 
 // src/validate.ts
 var zodIssues = (document, error62) => error62.issues.map((issue2) => ({
@@ -21817,6 +21828,11 @@ var formatIssues = (issues) => {
   return lines.join("\n");
 };
 
+// src/markdown.ts
+var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
+var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
+var escapeInline = (text) => text.replace(LINE_BREAK, " ").replace(MARKDOWN_SPECIAL, (character) => `\\${character}`);
+
 // src/matrix.ts
 var DECISION_MARK = {
   allow: "allow",
@@ -21849,11 +21865,10 @@ var buildMatrix = (model, policy, surface) => {
 var tableRow = (cells2) => `| ${cells2.join(" | ")} |`;
 var renderMatrixMarkdown = (model, policy, surface) => {
   const roles = model.roles.map((role) => role.id);
-  const lines = [tableRow(["entity", "action", ...roles]), tableRow(["---", "---", ...roles.map(() => "---")])];
+  const lines = [tableRow(["entity", "action", ...roles.map(escapeInline)]), tableRow(["---", "---", ...roles.map(() => "---")])];
   buildMatrix(model, policy, surface).forEach((row) => {
-    lines.push(
-      tableRow([row.entity, row.action, ...roles.map((role) => DECISION_MARK[row.decisions[role] ?? "unspecified"])])
-    );
+    const marks = roles.map((role) => DECISION_MARK[row.decisions[role] ?? "unspecified"]);
+    lines.push(tableRow([escapeInline(row.entity), escapeInline(row.action), ...marks]));
   });
   lines.push("", "allow = allowed, \u2014 = denied, if = conditional, **?** = undecided, **\xB7** = no rule");
   return lines.join("\n");
@@ -21888,11 +21903,6 @@ var affectedCells = (changedFiles2, model, surface, policy) => {
   const entries = entriesTouching(surface, new Set(changed));
   return { entries, cells: cellsOf(entries, model, policy), uncoveredFiles: uncovered(surface, changed) };
 };
-
-// src/markdown.ts
-var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
-var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
-var escapeInline = (text) => text.replace(LINE_BREAK, " ").replace(MARKDOWN_SPECIAL, (character) => `\\${character}`);
 
 // src/report.ts
 var SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];

@@ -28,6 +28,11 @@ test("surface include must list at least one forward-slash glob", () => {
     [undefined, "include"],
     [["src\\routes\\**\\*.ts"], "include.0"],
     [[""], "include.0"],
+    [["!**"], "include.0"],
+    [["../**"], "include.0"],
+    [["/**"], "include.0"],
+    [["C:/**"], "include.0"],
+    [["src/**", "!src/routes/**"], "include.1"],
   ];
   cases.forEach(([include, path]) => {
     const { documents, issues } = parseDocuments({ ...raw, surface: withField(raw.surface, "include", include) });

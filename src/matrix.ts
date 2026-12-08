@@ -1,5 +1,6 @@
 import type { Decision, Model, Policy, Surface } from "./schema.js";
 import { cellKey } from "./cell.js";
+import { escapeInline as md } from "./markdown.js";
 
 export type MatrixDecision = Decision | "unspecified";
 export type MatrixRow = { entity: string; action: string; decisions: Record<string, MatrixDecision> };
@@ -43,11 +44,10 @@ const tableRow = (cells: string[]): string => `| ${cells.join(" | ")} |`;
 
 export const renderMatrixMarkdown = (model: Model, policy: Policy, surface: Surface): string => {
   const roles = model.roles.map((role) => role.id);
-  const lines = [tableRow(["entity", "action", ...roles]), tableRow(["---", "---", ...roles.map(() => "---")])];
+  const lines = [tableRow(["entity", "action", ...roles.map(md)]), tableRow(["---", "---", ...roles.map(() => "---")])];
   buildMatrix(model, policy, surface).forEach((row) => {
-    lines.push(
-      tableRow([row.entity, row.action, ...roles.map((role) => DECISION_MARK[row.decisions[role] ?? "unspecified"])]),
-    );
+    const marks = roles.map((role) => DECISION_MARK[row.decisions[role] ?? "unspecified"]);
+    lines.push(tableRow([md(row.entity), md(row.action), ...marks]));
   });
   lines.push("", "allow = allowed, — = denied, if = conditional, **?** = undecided, **·** = no rule");
   return lines.join("\n");

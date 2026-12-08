@@ -10,3 +10,4 @@ export * from "./jsonSchema.js";
 export * from "./revision.js";
 export * from "./repoPath.js";
 export * from "./markdown.js";
+export * from "./includeGlob.js";

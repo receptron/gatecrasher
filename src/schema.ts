@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isPermittedIncludeGlob } from "./includeGlob.js";
 
 const idSchema = z
   .string()
@@ -56,8 +57,10 @@ export const surfaceSchema = z.object({
     .array(
       z
         .string()
-        .min(1)
-        .refine((glob) => !glob.includes("\\"), "use '/' in include globs, not '\\'"),
+        .refine(
+          isPermittedIncludeGlob,
+          "include globs must be positive and repository-relative, use '/', and contain only letters, digits and _ . - / * @ +",
+        ),
     )
     .min(1)
     .describe("Globs of files that can define entry points; a changed file matching one but listed nowhere is flagged"),

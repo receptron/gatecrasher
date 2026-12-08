@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { escapeInline } from "../src/markdown.js";
 import { renderAffectedMarkdown, renderFindingsMarkdown } from "../src/report.js";
 import { findingsSchema, type Findings } from "../src/findings.js";
-import type { Entry } from "../src/schema.js";
+import type { Entry, Model, Policy, Surface } from "../src/schema.js";
+import { renderMatrixMarkdown } from "../src/matrix.js";
 
 test("ordinary text passes through unchanged", () => {
   [
@@ -61,6 +62,33 @@ test("hostile field values cannot add lines, headings, list items or raw HTML to
     assert.ok(!/(?<!\\)<img/.test(rendered), JSON.stringify(text));
     assert.ok(!rendered.split("\n").some((line) => line.startsWith("# forged") || line.startsWith("- forged")));
   });
+});
+
+test("hostile ids cannot break the matrix table even when the model bypassed validation", () => {
+  const model: Model = {
+    version: 1,
+    app: { name: "x", description: "x" },
+    roles: [{ id: "a|b<img src=x>", description: "d", identifiedBy: "i" }],
+    entities: [{ id: "e|x", store: "s", owner: "o", sensitiveFields: [] }],
+  };
+  const policy: Policy = { version: 1, actions: ["r|w"], rules: [] };
+  const surface: Surface = {
+    version: 1,
+    include: ["src/**"],
+    entries: [
+      {
+        id: "i",
+        kind: "rpc",
+        name: "n",
+        location: { file: "a.ts" },
+        auth: "a",
+        operations: [{ entity: "e|x", action: "r|w" }],
+      },
+    ],
+  };
+  const lines = renderMatrixMarkdown(model, policy, surface).split("\n");
+  [lines[0], lines[2]].forEach((line) => assert.equal(line?.split(/(?<!\\)\|/).length, 5, line));
+  assert.ok(!/(?<!\\)<img/.test(lines.join("\n")));
 });
 
 test("hostile surface values cannot break the affected-cells table", () => {
