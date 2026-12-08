@@ -8,6 +8,7 @@ import { hasErrors, isBlocking, parseDocuments, type Documents } from "../valida
 import { resolveChangedFiles } from "./files.js";
 import { isClosedReaderError } from "./closedReader.js";
 import { changedFileArguments, unexpectedPositionals, type PositionalRule } from "./positionals.js";
+import { isOptionName, isParseArgsError, optionProblem, type OptionName } from "./options.js";
 import { formatIssues } from "../format.js";
 import { renderMatrixMarkdown } from "../matrix.js";
 import { affectedCells } from "../cells.js";
@@ -20,6 +21,7 @@ const EXIT_OK = 0;
 const EXIT_INVALID = 1;
 const EXIT_UNCOVERED = 2;
 const EXIT_USAGE = 64;
+const DEFAULT_BASE = "origin/main";
 
 const USAGE = `gatecrasher <command> [options]
 
@@ -130,48 +132,92 @@ const usageError = (io: Output, message: string): number => {
   return EXIT_USAGE;
 };
 
-type CommandEntry = { run: Command; positionals: PositionalRule };
+type CommandEntry = { run: Command; positionals: PositionalRule; options: readonly OptionName[] };
 
 const COMMANDS: Record<string, CommandEntry> = {
-  validate: { run: validate, positionals: "none" },
-  matrix: { run: matrix, positionals: "none" },
-  questions: { run: questions, positionals: "none" },
-  cells: { run: cells, positionals: "pathsAfterFiles" },
-  report: { run: report, positionals: "one" },
-  schema: { run: schema, positionals: "one" },
+  validate: { run: validate, positionals: "none", options: ["dir", "json", "strict"] },
+  matrix: { run: matrix, positionals: "none", options: ["dir", "entity", "role"] },
+  questions: { run: questions, positionals: "none", options: ["dir"] },
+  cells: { run: cells, positionals: "pathsAfterFiles", options: ["dir", "base", "files", "json", "fail-on-uncovered"] },
+  report: { run: report, positionals: "one", options: [] },
+  schema: { run: schema, positionals: "one", options: [] },
 };
 
-type ParsedCli = { name: string | undefined; positionals: string[]; options: Options; help: boolean };
+type ParsedCli = {
+  name: string | undefined;
+  positionals: string[];
+  options: Options;
+  given: OptionName[];
+  help: boolean;
+};
 
+type CliValues = {
+  dir?: string;
+  base?: string;
+  entity?: string;
+  role?: string;
+  files?: string[];
+  json?: boolean;
+  strict?: boolean;
+  help?: boolean;
+  "fail-on-uncovered"?: boolean;
+};
+
+const withDefaults = (values: CliValues, io: Output): Options => ({
+  ...values,
+  dir: values.dir ?? DOCUMENTS_DIR,
+  base: values.base ?? DEFAULT_BASE,
+  json: values.json ?? false,
+  strict: values.strict ?? false,
+  failOnUncovered: values["fail-on-uncovered"] ?? false,
+  io,
+});
+
+// No defaults here: an option parseArgs leaves out was not given, which is what the per-command check reads.
 const parseCli = (argv: string[], io: Output): ParsedCli => {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
     options: {
-      dir: { type: "string", default: DOCUMENTS_DIR },
-      base: { type: "string", default: "origin/main" },
+      dir: { type: "string" },
+      base: { type: "string" },
       entity: { type: "string" },
       role: { type: "string" },
       files: { type: "string", multiple: true },
-      json: { type: "boolean", default: false },
-      strict: { type: "boolean", default: false },
-      help: { type: "boolean", short: "h", default: false },
-      "fail-on-uncovered": { type: "boolean", default: false },
+      json: { type: "boolean" },
+      strict: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+      "fail-on-uncovered": { type: "boolean" },
     },
   });
   const [name, ...rest] = positionals;
-  const options = { ...values, failOnUncovered: values["fail-on-uncovered"], io };
-  return { name, positionals: rest, options, help: values.help || name === "help" };
+  const options = withDefaults(values, io);
+  const given = Object.keys(values).filter(isOptionName);
+  return { name, positionals: rest, options, given, help: values.help === true || name === "help" };
+};
+
+const parseOrProblem = (argv: string[], io: Output): ParsedCli | string => {
+  try {
+    return parseCli(argv, io);
+  } catch (error) {
+    if (isParseArgsError(error)) return error.message;
+    throw error;
+  }
 };
 
 export const main = async (argv: string[], io: Output = STANDARD_OUTPUT): Promise<number> => {
-  const { name, positionals, options, help } = parseCli(argv, io);
+  const parsed = parseOrProblem(argv, io);
+  if (typeof parsed === "string") return usageError(io, parsed);
+  const { name, positionals, options, given, help } = parsed;
   if (help) {
     io.out(USAGE);
     return EXIT_OK;
   }
-  const command = name !== undefined && Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
-  if (!command) return usageError(io, name === undefined ? "missing command" : `unknown command '${name}'`);
+  if (name === undefined) return usageError(io, "missing command");
+  const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined;
+  if (!command) return usageError(io, `unknown command '${name}'`);
+  const problem = optionProblem(name, command.options, given);
+  if (problem) return usageError(io, problem);
   const unexpected = unexpectedPositionals(command.positionals, positionals, options.files !== undefined);
   if (unexpected.length > 0) return usageError(io, `unexpected arguments for ${name}: ${unexpected.join(" ")}`);
   return command.run(positionals, options);
