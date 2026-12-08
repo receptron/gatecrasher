@@ -29,7 +29,11 @@ Authorization bugs live in the gap between doors.
 Find every way the code distinguishes callers: claims, role columns, membership tables, API keys,
 service accounts, webhooks signed by a third party, "anonymous". Include roles that exist only as
 a combination (a sub-account acting for a parent). For each, record `identifiedBy` exactly as the
-code checks it, with a file reference in your notes.
+code checks it, with the file reference in `notes`.
+
+Mark a signed external caller or a device holding a key as `kind: "service"`. Platform code —
+triggers, schedulers, the admin SDK acting on its own — is **not** a role; it appears as the
+entries that run it.
 
 ## 3. Entities
 
@@ -37,7 +41,8 @@ List each kind of record that some role must not freely read or write: tables, c
 sub-collections, buckets, queues. For each, find the **ownership** field and the **tenancy**
 boundary, and list **sensitive fields** (personal data, secrets, prices or margins, internal
 flags, anything whose exposure or modification matters). Group trivial lookup data instead of
-listing it.
+listing it. Split an entity when its parts get different decisions — a public profile and a
+private settings sub-document are two entities, not one with a condition on every cell.
 
 ## 4. Surface — every entry point
 
@@ -50,27 +55,54 @@ Enumerate exhaustively, by searching rather than by reading what seems relevant.
   production
 - Frontend pages that read data directly from a client SDK
 
-For each entry, record `location` (repo-relative path and line), `auth` (what the code **actually
-checks**, in plain words — "requires sign-in; does not check ownership" is a valid and important
-answer), and `operations` (the entity × action pairs it performs, including indirect writes such
-as a trigger it causes). Set `include` (required, forward-slash globs) to cover every file able to
-define an entry point, so a review can flag new ones.
+For each entry, record:
 
-Use subagents in parallel for large surfaces (one per directory or per entity group), each given
-the schema from `gatecrasher schema surface` and told to return entries only, with evidence.
+- `locations` — every file that implements it, repo-relative with a line, the primary first. A
+  route whose check lives in a service file lists both, so a change to either reaches it.
+- `auth` — what the code **actually checks**, in plain words. "requires sign-in; does not check
+  ownership" is a valid and important answer.
+- `operations` — the entity × action pairs it performs. Mark an effect that server code performs
+  as a consequence of the call, not by the caller's own permission, `indirect: true` with `via`
+  (an admin SDK bumping a counter, a write that fires a trigger). Operations of `trigger` and
+  `schedule` entries are always indirect. Only direct operations need policy cells; indirect ones
+  are still audited, through what the caller controls in the input.
+- `status` — `inert` for code that exists but does nothing reachable (an empty handler, a rule
+  that grants nothing), `disabled` for an entry switched off (commented-out route, feature flag
+  off). Only an active entry must perform an operation.
+
+Set `include` (required, forward-slash globs) to cover every file able to define an entry point, so
+a review can flag new ones.
+
+For large surfaces use subagents in parallel (one per directory or per entity group). **First fix
+the shared vocabulary** — the entity ids, the action list and the role ids — and give it to every
+subagent with the schema from `gatecrasher schema surface`; otherwise each invents its own names and
+the merge costs more than the fan-out saved. Tell them to return entries only, with evidence.
 
 ## 5. Policy — intent, not behaviour
 
 Pick a small action vocabulary (`read`, `list`, `create`, `update`, `delete`, plus domain verbs
-like `refund` or `invite` where they carry distinct risk). For each cell an entry point performs:
+like `refund` or `invite` where they carry distinct risk). For each cell an entry point performs
+directly:
 
-- **allow / deny** only when intent is evident from something other than the access check itself:
-  product docs, UI that offers or withholds the action, naming, tests, comments, and agreement
-  across every door to the same data
+- **allow / deny** only when intent is evident from something other than the access check itself.
+  Rank the evidence: agreement across every door to the same data; product docs, prior security
+  reviews and threat models; UI that offers or withholds the action; naming, tests and comments.
+  A single door agreeing with itself is not enough on its own
 - **conditional** when access depends on ownership, tenancy, state, or fields — write the
-  condition precisely (`only orders where customer_id == caller`; `price is not writable`)
+  condition precisely (`only orders where customer_id == caller`; `price is not writable`). When
+  several rules share one condition, name it once in `conditions` and point at it with
+  `conditionRef`
 - **undecided** whenever the only evidence is the check under audit, or two doors disagree. Put
-  the evidence for each side in `rationale`
+  the evidence for each side in `rationale` and `evidence` (file, line, what it says), and your
+  recommended answer in `recommendation`. Give cells that one human answer settles the same
+  `question` id
+
+A role that reaches only a few cells — `anonymous`, a webhook — gets a `defaults` entry
+(`{ role, decision: "deny", rationale }`) and rules only for what it may do. Only `deny` can be a
+default, so a cell nobody wrote fails closed. The matrix shows such cells as `deny*`, and the audit
+checks them like any other: a default deny claims the role cannot reach the operation.
+
+Record `evidence` on decided rules too when the reason is not obvious.
 
 ## 6. Validate, render, ask
 
@@ -79,9 +111,10 @@ like `refund` or `invite` where they carry distinct risk). For each cell an entr
 2. Run `gatecrasher validate` until there are no errors. An error saying a cell has no rule means step 5
    is not done; the remaining warnings are the undecided cells.
 3. Run `gatecrasher matrix` and show it.
-4. Ask the human about **every** undecided cell **in one batch**, grouped by entity, each with the
-   evidence and a recommended answer. Record the answers, re-run `validate`, and leave a cell
-   `undecided` only if the human chose to defer it.
+4. Run `gatecrasher questions` and ask the human about **every** undecided cell **in one batch** —
+   that output, grouped by `question` id (or entity), with the evidence and your recommendation.
+   Record the answers, re-run `validate`, and leave a cell `undecided` only if the human chose to
+   defer it.
 
 ## 7. Hand over
 

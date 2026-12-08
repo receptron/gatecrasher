@@ -68,10 +68,10 @@ test("hostile ids cannot break the matrix table even when the model bypassed val
   const model: Model = {
     version: 1,
     app: { name: "x", description: "x" },
-    roles: [{ id: "a|b<img src=x>", description: "d", identifiedBy: "i" }],
+    roles: [{ id: "a|b<img src=x>", kind: "user", description: "d", identifiedBy: "i" }],
     entities: [{ id: "e|x", store: "s", owner: "o", sensitiveFields: [] }],
   };
-  const policy: Policy = { version: 1, actions: ["r|w"], rules: [] };
+  const policy: Policy = { version: 1, actions: ["r|w"], defaults: [], conditions: [], rules: [] };
   const surface: Surface = {
     version: 1,
     include: ["src/**"],
@@ -79,10 +79,11 @@ test("hostile ids cannot break the matrix table even when the model bypassed val
       {
         id: "i",
         kind: "rpc",
+        status: "active",
         name: "n",
-        location: { file: "a.ts" },
+        locations: [{ file: "a.ts" }],
         auth: "a",
-        operations: [{ entity: "e|x", action: "r|w" }],
+        operations: [{ entity: "e|x", action: "r|w", indirect: false }],
       },
     ],
   };
@@ -95,15 +96,17 @@ test("hostile surface values cannot break the affected-cells table", () => {
   const entry = (text: string): Entry => ({
     id: `id${text}`,
     kind: "http",
+    status: "active",
     name: "n",
-    location: { file: `f${text}` },
+    locations: [{ file: `f${text}` }],
     auth: `a${text}`,
-    operations: [{ entity: "order", action: "read" }],
+    operations: [{ entity: "order", action: "read", indirect: false }],
   });
   HOSTILE.forEach((text) => {
     const rendered = renderAffectedMarkdown({
       entries: [entry(text)],
       cells: [{ role: "customer", entity: "order", action: "read", decision: "deny", entries: [`id${text}`] }],
+      effects: [{ entity: "order", action: "update", entry: `id${text}`, via: `v${text}` }],
       uncoveredFiles: [`u${text}`],
     });
     const tableRows = rendered.split("\n").filter((line) => line.startsWith("| customer"));

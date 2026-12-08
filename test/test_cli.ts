@@ -47,13 +47,13 @@ test("validate fails when a performed cell has no rule, and --strict fails on un
   await withTempCopy(
     async (dir) => {
       const policy = JSON.parse(await readFile(path.join(dir, "policy.json"), "utf8"));
-      policy.rules = policy.rules.slice(1);
+      policy.defaults = [];
       await writeFile(path.join(dir, "policy.json"), JSON.stringify(policy));
     },
     async (dir) => {
       const { code, out } = await runCli(["validate", "--dir", dir]);
       assert.equal(code, 1);
-      assert.match(out, /no rule for cell anonymous\/product\/list/);
+      assert.match(out, /no rule for cell anonymous\/product\/update/);
     },
   );
 });
@@ -115,4 +115,18 @@ test("every document kind has a JSON Schema with properties", () => {
     const schema = JSON.stringify(jsonSchemaOf(kind));
     assert.ok(schema.includes('"properties"'), kind);
   });
+});
+
+test("matrix filters by --entity and --role, and refuses ids the model does not define", async () => {
+  const filtered = await runCli(["matrix", "--dir", EXAMPLE_DIR, "--entity", "order", "--role", "admin"]);
+  assert.equal(filtered.code, 0);
+  assert.equal(filtered.out.split("\n")[2], "| order | read | **?** |");
+  assert.equal((await runCli(["matrix", "--dir", EXAMPLE_DIR, "--entity", "invoice"])).code, 64);
+  assert.equal((await runCli(["matrix", "--dir", EXAMPLE_DIR, "--role", "ghost"])).code, 64);
+});
+
+test("questions prints the undecided cells", async () => {
+  const { code, out } = await runCli(["questions", "--dir", EXAMPLE_DIR]);
+  assert.equal(code, 0);
+  assert.match(out, /admin\/order\/read/);
 });

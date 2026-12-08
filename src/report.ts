@@ -39,11 +39,18 @@ export const renderFindingsMarkdown = (report: Findings): string => {
   return lines.join("\n");
 };
 
+const entryLine = (entry: AffectedResult["entries"][number]): string => {
+  const files = entry.locations.map((place) => md(place.file)).join(", ");
+  const status = entry.status === "active" ? "" : ` [${entry.status}]`;
+  return `- ${md(entry.id)} (${entry.kind})${status} ${files} — auth: ${md(entry.auth)}`;
+};
+
+const effectLine = (effect: AffectedResult["effects"][number]): string =>
+  `- ${md(effect.entity)}/${md(effect.action)} by ${md(effect.entry)}${effect.via ? ` — ${md(effect.via)}` : ""}`;
+
 export const renderAffectedMarkdown = (result: AffectedResult): string => {
   const lines = ["# Affected entry points and cells", ""];
-  result.entries.forEach((entry) =>
-    lines.push(`- ${md(entry.id)} (${entry.kind}) ${md(entry.location.file)} — auth: ${md(entry.auth)}`),
-  );
+  result.entries.forEach((entry) => lines.push(entryLine(entry)));
   if (result.entries.length === 0) lines.push("- (no listed entry point changed)");
   lines.push("", "| role | entity | action | decision | via |", "| --- | --- | --- | --- | --- |");
   result.cells.forEach((cell) =>
@@ -51,6 +58,10 @@ export const renderAffectedMarkdown = (result: AffectedResult): string => {
       `| ${md(cell.role)} | ${md(cell.entity)} | ${md(cell.action)} | ${cell.decision} | ${md(cell.entries.join(", "))} |`,
     ),
   );
+  if (result.effects.length > 0) {
+    lines.push("", "## Indirect effects (performed by server code; check what the caller controls)", "");
+    result.effects.forEach((effect) => lines.push(effectLine(effect)));
+  }
   if (result.uncoveredFiles.length > 0) {
     lines.push("", "## Changed files that may define entry points but are not in the surface", "");
     result.uncoveredFiles.forEach((file) => lines.push(`- ${md(file)}`));

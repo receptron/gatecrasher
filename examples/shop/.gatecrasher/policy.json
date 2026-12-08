@@ -1,18 +1,34 @@
 {
   "version": 1,
   "actions": ["read", "list", "create", "update", "delete"],
+  "defaults": [
+    { "role": "anonymous", "decision": "deny", "rationale": "not signed in: only the public catalogue is reachable" }
+  ],
+  "conditions": [
+    { "id": "own_shop", "text": "only records of a shop where shops.owner_id == user.id; shop_id is not writable" }
+  ],
   "rules": [
     { "role": "anonymous", "entity": "product", "action": "list", "decision": "allow", "rationale": "public catalogue; cost_price must not be returned" },
     { "role": "customer", "entity": "product", "action": "list", "decision": "allow" },
     { "role": "shop_owner", "entity": "product", "action": "list", "decision": "allow" },
     { "role": "admin", "entity": "product", "action": "list", "decision": "allow" },
-    { "role": "anonymous", "entity": "product", "action": "update", "decision": "deny" },
     { "role": "customer", "entity": "product", "action": "update", "decision": "deny" },
-    { "role": "shop_owner", "entity": "product", "action": "update", "decision": "conditional", "condition": "only products of their own shop; shop_id is not writable" },
+    { "role": "shop_owner", "entity": "product", "action": "update", "decision": "conditional", "conditionRef": "own_shop" },
     { "role": "admin", "entity": "product", "action": "update", "decision": "allow" },
-    { "role": "anonymous", "entity": "order", "action": "read", "decision": "deny" },
     { "role": "customer", "entity": "order", "action": "read", "decision": "conditional", "condition": "only orders where customer_id == user.id" },
-    { "role": "shop_owner", "entity": "order", "action": "read", "decision": "conditional", "condition": "only orders placed with their own shop" },
-    { "role": "admin", "entity": "order", "action": "read", "decision": "undecided", "rationale": "support needs it; legal has not decided whether staff may see addresses" }
+    { "role": "shop_owner", "entity": "order", "action": "read", "decision": "conditional", "conditionRef": "own_shop" },
+    {
+      "role": "admin",
+      "entity": "order",
+      "action": "read",
+      "decision": "undecided",
+      "rationale": "support needs it; legal has not decided whether staff may see addresses",
+      "evidence": [
+        { "file": "docs/support.md", "line": 14, "says": "support staff look up orders by id" },
+        { "file": "src/routes/orders.ts", "line": 8, "says": "no admin check either way" }
+      ],
+      "recommendation": "allow, with address and phone masked unless a ticket is attached",
+      "question": "staff_personal_data"
+    }
   ]
 }

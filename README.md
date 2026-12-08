@@ -78,6 +78,12 @@ A **cell** is one role × entity × action. The policy records **intent**; when 
 a cell is the very check being audited, `init` leaves it `undecided` and asks you, so the documents
 never silently bless an existing bug.
 
+A role that reaches only a few cells, such as `anonymous`, can be given a **default deny**: every
+cell not listed for it is `deny` (shown as `deny*` in the matrix), and the audit still checks those
+cells. Only `deny` can be a default, so a gap fails closed. Effects that server code performs as a
+consequence of a call — a trigger's write, an admin-SDK counter — are marked **indirect**; they need
+no cell, and a review lists them separately as effects to check.
+
 The documents are reviewed and committed like code. From then on, a PR that adds an entry point
 without listing it, or widens a cell without saying so, is caught mechanically.
 
@@ -88,15 +94,17 @@ The skills judge; the CLI is deterministic and gives the same answer every time.
 ```
 gatecrasher validate [--dir .gatecrasher] [--json] [--strict]
                                                         schema + cross-reference checks, coverage gaps
-gatecrasher matrix   [--dir .gatecrasher]               the policy as a table
+gatecrasher matrix   [--dir .gatecrasher] [--entity <id>] [--role <id>]
+                                                        the policy as a table
+gatecrasher questions [--dir .gatecrasher]              the undecided cells, as one batch for a human
 gatecrasher cells    [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                         changed files → entry points → cells
 gatecrasher report   <findings.json>                    findings as Markdown
 gatecrasher schema   <model|surface|policy|findings>    JSON Schema for each document
 ```
 
-`validate` exits `1` on any error — including a cell that an entry point performs but the policy
-does not decide. `undecided` cells are warnings; `--strict` makes them fail too, for a CI gate once
+`validate` exits `1` on any error — including a cell that an entry point performs directly but the
+policy does not decide and the role has no default for. `undecided` cells are warnings; `--strict` makes them fail too, for a CI gate once
 every cell has been settled. `cells` refuses changed paths outside the repository rather than
 silently matching nothing.
 
@@ -107,6 +115,7 @@ Try it on the bundled example:
 
 ```
 node dist/gatecrasher.mjs matrix --dir examples/shop/.gatecrasher
+node dist/gatecrasher.mjs questions --dir examples/shop/.gatecrasher
 node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts --files src/routes/refunds.ts
 ```
 

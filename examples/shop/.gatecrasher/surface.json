@@ -1,12 +1,12 @@
 {
   "version": 1,
-  "include": ["src/routes/**/*.ts"],
+  "include": ["src/routes/**/*.ts", "src/triggers/**/*.ts"],
   "entries": [
     {
       "id": "get-products",
       "kind": "http",
       "name": "GET /shops/:shopId/products",
-      "location": { "file": "src/routes/products.ts", "line": 12 },
+      "locations": [{ "file": "src/routes/products.ts", "line": 12 }],
       "auth": "none",
       "operations": [{ "entity": "product", "action": "list" }]
     },
@@ -14,7 +14,10 @@
       "id": "update-product",
       "kind": "http",
       "name": "PATCH /products/:id",
-      "location": { "file": "src/routes/products.ts", "line": 40 },
+      "locations": [
+        { "file": "src/routes/products.ts", "line": 40 },
+        { "file": "src/services/productService.ts", "line": 8 }
+      ],
       "auth": "requires a session; checks product.shop.owner_id == user.id",
       "operations": [{ "entity": "product", "action": "update" }]
     },
@@ -22,9 +25,26 @@
       "id": "get-order",
       "kind": "http",
       "name": "GET /orders/:id",
-      "location": { "file": "src/routes/orders.ts", "line": 8 },
+      "locations": [{ "file": "src/routes/orders.ts", "line": 8 }],
       "auth": "requires a session",
       "operations": [{ "entity": "order", "action": "read" }]
+    },
+    {
+      "id": "on-order-created",
+      "kind": "trigger",
+      "name": "orders insert trigger",
+      "locations": [{ "file": "src/triggers/orderCreated.ts", "line": 5 }],
+      "auth": "runs as the database owner",
+      "operations": [{ "entity": "product", "action": "update", "indirect": true, "via": "decrements products.stock" }]
+    },
+    {
+      "id": "legacy-export",
+      "kind": "http",
+      "status": "disabled",
+      "name": "GET /export/orders.csv",
+      "locations": [{ "file": "src/routes/export.ts", "line": 3 }],
+      "auth": "route is commented out in src/routes/index.ts",
+      "operations": []
     }
   ]
 }

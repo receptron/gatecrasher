@@ -31,7 +31,7 @@ test("non-canonical spellings of a new route file are still flagged as uncovered
 });
 
 test("no changed files means nothing affected", () => {
-  assert.deepEqual(run([]), { entries: [], cells: [], uncoveredFiles: [] });
+  assert.deepEqual(run([]), { entries: [], cells: [], effects: [], uncoveredFiles: [] });
 });
 
 test("a changed entry file yields one cell per role with the policy decision", () => {
@@ -42,7 +42,7 @@ test("a changed entry file yields one cell per role with the policy decision", (
   );
   assert.deepEqual(
     result.cells.map((cell) => `${cell.role}:${cell.decision}`),
-    ["anonymous:deny", "customer:conditional", "shop_owner:conditional", "admin:undecided"],
+    ["anonymous:default-deny", "customer:conditional", "shop_owner:conditional", "admin:undecided"],
   );
 });
 
@@ -57,7 +57,7 @@ test("the same cell reached by two entries lists both", () => {
   const docs = example();
   const first = docs.surface.entries[2];
   if (!first) throw new Error("fixture");
-  const twin = { ...first, id: "get-order-v2", location: { file: "src/routes/orders_v2.ts" } };
+  const twin = { ...first, id: "get-order-v2", locations: [{ file: "src/routes/orders_v2.ts" }] };
   const surface = { ...docs.surface, entries: [...docs.surface.entries, twin] };
   const result = run(["src/routes/orders.ts", "src/routes/orders_v2.ts"], surface);
   const customer = result.cells.find((cell) => cell.role === "customer");
@@ -72,7 +72,7 @@ test("Windows-style and duplicated changed paths are matched once", () => {
 
 test("a cell missing from the policy is reported as unspecified", () => {
   const docs = example();
-  const policy = { ...docs.policy, rules: [] };
+  const policy = { ...docs.policy, defaults: [], rules: [] };
   const result = affectedCells(["src/routes/orders.ts"], docs.model, docs.surface, policy);
   result.cells.forEach((cell) => assert.equal(cell.decision, "unspecified"));
 });
