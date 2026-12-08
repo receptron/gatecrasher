@@ -30,6 +30,7 @@ const PIECES = [
   "*",
   "#",
   "x.ts:1",
+  "\t",
   "\r\n",
 ];
 
@@ -62,7 +63,7 @@ const decodeCode = (out: string, fenceLength: number): { text: string; rest: str
   const close = new RegExp(`(?<!\`)\`{${fenceLength}}(?!\`)`).exec(out.slice(fenceLength));
   if (!close) return undefined;
   const raw = out.slice(fenceLength, fenceLength + close.index);
-  const stripped = raw.startsWith(" ") && raw.endsWith(" ") && raw.trim() !== "" ? raw.slice(1, -1) : raw;
+  const stripped = raw.startsWith(" ") && raw.endsWith(" ") && !/^ *$/.test(raw) ? raw.slice(1, -1) : raw;
   return { text: stripped, rest: out.slice(fenceLength + close.index + fenceLength) };
 };
 
@@ -106,7 +107,7 @@ const referenceSpan = (flat: string, at: number): { shown: string; next: number 
   if (!close) return { shown: fence, next: at + fence.length };
   const content = flat.slice(at + fence.length, at + fence.length + close.index);
   const next = at + fence.length + close.index + fence.length;
-  const literal = content.includes("|") || content.trim() === "";
+  const literal = content.includes("|") || /^ *$/.test(content);
   return { shown: literal ? flat.slice(at, next) : `${CODE_START}${content}${CODE_END}`, next };
 };
 
@@ -143,6 +144,7 @@ test("paired backticks become code spans; unpaired ones and spans holding a pipe
   assert.equal(escapeInline("un`paired"), "un\\`paired");
   assert.equal(escapeInline("`a|b`"), "\\`a\\|b\\`");
   assert.equal(escapeInline("` `"), "\\` \\`");
+  assert.equal(escapeInline("` \t `"), "`  \t  `");
   assert.equal(escapeInline("\\`a\\`"), "\\\\\\`a\\\\\\`");
   assert.equal(escapeInline("`a\\`"), "`a\\`");
   assert.equal(escapeInline("\\\\`a`"), "\\\\\\\\`a`");

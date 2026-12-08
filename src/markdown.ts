@@ -42,8 +42,9 @@ const codeSpans = (text: string): CodeSpan[] => {
   }, initial).spans;
 };
 
-// A pipe would split a table cell even inside a code span, so such a span stays escaped text.
-const isSafeCode = (content: string): boolean => content.trim().length > 0 && !content.includes("|");
+// A pipe splits a table cell even inside a code span; a span of only spaces cannot be padded to show as
+// typed. Either stays escaped text.
+const isSafeCode = (content: string): boolean => !/^ *$/.test(content) && !content.includes("|");
 
 const renderCode = (content: string): string => {
   const fence = "`".repeat(Math.max(0, ...backtickRuns(content).map(runLength)) + 1);

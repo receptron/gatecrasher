@@ -21946,7 +21946,7 @@ var codeSpans = (text) => {
     return { spans: [...state.spans, span], after: close.end };
   }, initial).spans;
 };
-var isSafeCode = (content) => content.trim().length > 0 && !content.includes("|");
+var isSafeCode = (content) => !/^ *$/.test(content) && !content.includes("|");
 var renderCode = (content) => {
   const fence = "`".repeat(Math.max(0, ...backtickRuns(content).map(runLength)) + 1);
   const padding = /^[ `]|[ `]$/.test(content) ? " " : "";

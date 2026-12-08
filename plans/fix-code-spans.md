@@ -23,7 +23,7 @@ questions, matrix), so they apply to every field.
   space or a backtick, so the renderer shows the content exactly. Code spans are literal, so nothing
   in them is markup. Everything outside is escaped as before, and an unpaired backtick stays escaped.
   A span holding `|` stays escaped text, because a pipe splits a table cell even inside a code span;
-  so does a span of only spaces.
+  so does a span of only spaces (ASCII spaces, as CommonMark counts them; a tab is content).
 - **Underscores inside words.** An underscore with a letter or digit (by code point, so astral
   letters count) on both sides is left as is:
   CommonMark does not let such an underscore open or close emphasis. Any other underscore, including
