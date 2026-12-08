@@ -89,7 +89,7 @@ The skills judge; the CLI is deterministic and gives the same answer every time.
 gatecrasher validate [--dir .gatecrasher] [--json] [--strict]
                                                         schema + cross-reference checks, coverage gaps
 gatecrasher matrix   [--dir .gatecrasher]               the policy as a table
-gatecrasher cells    [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
+gatecrasher cells    [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                         changed files → entry points → cells
 gatecrasher report   <findings.json>                    findings as Markdown
 gatecrasher schema   <model|surface|policy|findings>    JSON Schema for each document
@@ -107,7 +107,7 @@ Try it on the bundled example:
 
 ```
 node dist/gatecrasher.mjs matrix --dir examples/shop/.gatecrasher
-node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts,src/routes/refunds.ts
+node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts --files src/routes/refunds.ts
 ```
 
 ## Install

@@ -61,7 +61,7 @@ test("validate fails when a performed cell has no rule, and --strict fails on un
 test("cells refuses changed paths outside the repository instead of ignoring them", async () => {
   const base = ["cells", "--dir", EXAMPLE_DIR, "--files"];
   assert.equal((await runCli([...base, "../elsewhere/orders.ts"])).code, 64);
-  assert.equal((await runCli([...base, "src/routes/orders.ts,../x.ts"])).code, 64);
+  assert.equal((await runCli([...base, "src/routes/orders.ts", "--files", "../x.ts"])).code, 64);
   const { out } = await runCli([...base, "././src/routes/orders.ts", "--json"]);
   assert.equal(JSON.parse(out).entries.length, 1);
 });
@@ -70,6 +70,22 @@ test("cells with --fail-on-uncovered exits 2 only when an uncovered file changed
   const base = ["cells", "--dir", EXAMPLE_DIR, "--fail-on-uncovered", "--files"];
   assert.equal((await runCli([...base, "src/routes/orders.ts"])).code, 0);
   assert.equal((await runCli([...base, "src/routes/refunds.ts"])).code, 2);
+});
+
+test("each --files value is one path, commas included", async () => {
+  const flagged = await runCli(["cells", "--dir", EXAMPLE_DIR, "--json", "--files", "src/routes/ref,unds.ts"]);
+  assert.deepEqual(JSON.parse(flagged.out).uncoveredFiles, ["src/routes/ref,unds.ts"]);
+  const both = await runCli([
+    "cells",
+    "--dir",
+    EXAMPLE_DIR,
+    "--json",
+    "--files",
+    "src/routes/orders.ts",
+    "--files",
+    "src/routes/products.ts",
+  ]);
+  assert.equal(JSON.parse(both.out).entries.length, 3);
 });
 
 test("cells --json prints a parseable result", async () => {

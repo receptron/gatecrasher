@@ -24,7 +24,7 @@ const USAGE = `gatecrasher <command> [options]
 
   validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
   matrix     [--dir .gatecrasher]                    print the policy as a table
-  cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
+  cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
   report     <findings.json>                         render findings as Markdown
   schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
@@ -33,7 +33,7 @@ export type Output = { out: (text: string) => void; err: (text: string) => void 
 type Options = {
   dir: string;
   base: string;
-  files?: string;
+  files?: string[];
   json: boolean;
   strict: boolean;
   failOnUncovered: boolean;
@@ -67,7 +67,7 @@ const matrix: Command = async (_positionals, options) => {
 };
 
 const changedFiles = async (options: Options): Promise<string[]> =>
-  options.files !== undefined ? options.files.split(",") : changedFilesSince(process.cwd(), options.base);
+  options.files !== undefined ? options.files : changedFilesSince(process.cwd(), options.base);
 
 const cells: Command = async (_positionals, options) => {
   const documents = await loadValid(options);
@@ -115,7 +115,7 @@ const parseCli = (argv: string[], io: Output): ParsedCli => {
     options: {
       dir: { type: "string", default: DOCUMENTS_DIR },
       base: { type: "string", default: "origin/main" },
-      files: { type: "string" },
+      files: { type: "string", multiple: true },
       json: { type: "boolean", default: false },
       strict: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },

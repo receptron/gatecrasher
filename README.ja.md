@@ -85,7 +85,7 @@ PR ごとのレビューも、「この機能は安全か」という問いも�
 gatecrasher validate [--dir .gatecrasher] [--json] [--strict]
                                                         スキーマと相互参照の検査、抜けている箇所
 gatecrasher matrix   [--dir .gatecrasher]               方針を表にして表示
-gatecrasher cells    [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
+gatecrasher cells    [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                         変更されたファイル → 入口 → セル
 gatecrasher report   <findings.json>                    指摘を Markdown にする
 gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
@@ -103,7 +103,7 @@ gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
 
 ```
 node dist/gatecrasher.mjs matrix --dir examples/shop/.gatecrasher
-node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts,src/routes/refunds.ts
+node dist/gatecrasher.mjs cells  --dir examples/shop/.gatecrasher --files src/routes/orders.ts --files src/routes/refunds.ts
 ```
 
 ## インストール

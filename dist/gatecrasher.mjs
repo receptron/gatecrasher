@@ -1858,19 +1858,19 @@ var isSafeRevision = (revision) => revision.length > 0 && !revision.startsWith("
 var run = promisify(execFile);
 var GIT_TIMEOUT_MS = 6e4;
 var GIT_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
-var gitLines = async (cwd, args) => {
+var gitPaths = async (cwd, args) => {
   try {
     const { stdout } = await run("git", args, { cwd, timeout: GIT_TIMEOUT_MS, maxBuffer: GIT_MAX_BUFFER_BYTES });
-    return stdout.split("\n").filter((line) => line.length > 0);
+    return stdout.split("\0").filter((entry) => entry.length > 0);
   } catch (error62) {
     throw new Error(`git ${args.join(" ")} failed in ${cwd}: ${String(error62)}`, { cause: error62 });
   }
 };
 var changedFilesSince = async (cwd, base) => {
   if (!isSafeRevision(base)) throw new Error(`refusing base revision '${base}': it must not start with '-'`);
-  const committed = await gitLines(cwd, ["diff", "--name-only", `${base}...HEAD`]);
-  const uncommitted = await gitLines(cwd, ["diff", "--name-only", "HEAD"]);
-  const untracked = await gitLines(cwd, ["ls-files", "--others", "--exclude-standard"]);
+  const committed = await gitPaths(cwd, ["diff", "--name-only", "-z", "--no-renames", `${base}...HEAD`]);
+  const uncommitted = await gitPaths(cwd, ["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
+  const untracked = await gitPaths(cwd, ["ls-files", "-z", "--others", "--exclude-standard"]);
   return [.../* @__PURE__ */ new Set([...committed, ...uncommitted, ...untracked])];
 };
 
@@ -21999,7 +21999,7 @@ var USAGE = `gatecrasher <command> [options]
 
   validate   [--dir .gatecrasher] [--json] [--strict] check the three documents; --strict also fails on warnings
   matrix     [--dir .gatecrasher]                    print the policy as a table
-  cells      [--dir .gatecrasher] [--base origin/main | --files a,b] [--json] [--fail-on-uncovered]
+  cells      [--dir .gatecrasher] [--base origin/main | --files <path> ...] [--json] [--fail-on-uncovered]
                                                      map changed files to entry points and cells
   report     <findings.json>                         render findings as Markdown
   schema     <model|surface|policy|findings>         print the JSON Schema of a document`;
@@ -22026,7 +22026,7 @@ var matrix = async (_positionals, options) => {
   options.io.out(renderMatrixMarkdown(documents.model, documents.policy, documents.surface));
   return EXIT_OK;
 };
-var changedFiles = async (options) => options.files !== void 0 ? options.files.split(",") : changedFilesSince(process.cwd(), options.base);
+var changedFiles = async (options) => options.files !== void 0 ? options.files : changedFilesSince(process.cwd(), options.base);
 var cells = async (_positionals, options) => {
   const documents = await loadValid(options);
   if (!documents) return EXIT_INVALID;
@@ -22068,7 +22068,7 @@ var parseCli = (argv, io) => {
     options: {
       dir: { type: "string", default: DOCUMENTS_DIR },
       base: { type: "string", default: "origin/main" },
-      files: { type: "string" },
+      files: { type: "string", multiple: true },
       json: { type: "boolean", default: false },
       strict: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
