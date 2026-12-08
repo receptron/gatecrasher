@@ -1,5 +1,58 @@
 const MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
 const LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
+const BACKTICK_RUN = /`+/g;
 
-export const escapeInline = (text: string): string =>
-  text.replace(LINE_BREAK, " ").replace(MARKDOWN_SPECIAL, (character) => `\\${character}`);
+type Range = { start: number; end: number };
+type CodeSpan = Range & { content: string };
+
+const WORD_CHARACTER = /[\p{L}\p{N}]/u;
+
+// CommonMark: an underscore between two letters or digits can neither open nor close emphasis.
+const isIntraword = (text: string, offset: number): boolean =>
+  WORD_CHARACTER.test(text[offset - 1] ?? "") && WORD_CHARACTER.test(text[offset + 1] ?? "");
+
+const escapeText = (text: string): string =>
+  text.replace(MARKDOWN_SPECIAL, (character, offset: number) =>
+    character === "_" && isIntraword(text, offset) ? character : `\\${character}`,
+  );
+
+const backtickRuns = (text: string): Range[] =>
+  [...text.matchAll(BACKTICK_RUN)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+
+const runLength = (run: Range): number => run.end - run.start;
+
+// CommonMark pairing: a run opens a span that closes at the next run of the same length.
+const codeSpans = (text: string): CodeSpan[] => {
+  const runs = backtickRuns(text);
+  const initial: { spans: CodeSpan[]; after: number } = { spans: [], after: 0 };
+  return runs.reduce((state, open, index) => {
+    if (open.start < state.after) return state;
+    const close = runs.slice(index + 1).find((run) => runLength(run) === runLength(open));
+    if (!close) return state;
+    const span = { start: open.start, end: close.end, content: text.slice(open.end, close.start) };
+    return { spans: [...state.spans, span], after: close.end };
+  }, initial).spans;
+};
+
+// A pipe would split a table cell even inside a code span, so such a span stays escaped text.
+const isSafeCode = (content: string): boolean => content.trim().length > 0 && !content.includes("|");
+
+const renderCode = (content: string): string => {
+  const fence = "`".repeat(Math.max(0, ...backtickRuns(content).map(runLength)) + 1);
+  const padding = /^[ `]|[ `]$/.test(content) ? " " : "";
+  return `${fence}${padding}${content}${padding}${fence}`;
+};
+
+const renderSpan = (text: string, span: CodeSpan): string =>
+  isSafeCode(span.content) ? renderCode(span.content) : escapeText(text.slice(span.start, span.end));
+
+export const escapeInline = (text: string): string => {
+  const flat = text.replace(LINE_BREAK, " ");
+  const parts: string[] = [];
+  const end = codeSpans(flat).reduce((from, span) => {
+    parts.push(escapeText(flat.slice(from, span.start)), renderSpan(flat, span));
+    return span.end;
+  }, 0);
+  parts.push(escapeText(flat.slice(end)));
+  return parts.join("");
+};

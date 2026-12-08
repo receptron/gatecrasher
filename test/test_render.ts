@@ -28,7 +28,7 @@ test("a pair performed by an entry but missing from the policy shows as unspecif
 test("the rendered matrix has a header, a separator, one line per row, and a legend", () => {
   const docs = example();
   const lines = renderMatrixMarkdown(docs.model, docs.policy, docs.surface).split("\n");
-  assert.equal(lines[0], "| entity | action | anonymous | customer | shop\\_owner | admin |");
+  assert.equal(lines[0], "| entity | action | anonymous | customer | shop_owner | admin |");
   assert.equal(lines[4], "| order | read | deny\\* | if | if | **?** |");
   assert.match(lines.at(-1) ?? "", /^allow = allowed/);
 });

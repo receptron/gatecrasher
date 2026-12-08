@@ -212,7 +212,7 @@ test("the questions batch groups undecided cells and carries evidence and the re
   const docs = exampleDocuments();
   const text = renderQuestionsMarkdown(docs.policy);
   assert.match(text, /^# Open questions\n\n1 undecided cell\(s\)/);
-  assert.match(text, /## question staff\\_personal\\_data\n\n- \*\*admin\/order\/read\*\*/);
+  assert.match(text, /## question staff_personal_data\n\n- \*\*admin\/order\/read\*\*/);
   assert.ok(text.includes("  - docs/support.md:14 — support staff look up orders by id"));
   assert.ok(text.includes("  - Recommended: allow, with address and phone masked unless a ticket is attached"));
 });

@@ -21923,7 +21923,43 @@ var formatIssues = (issues) => {
 // src/markdown.ts
 var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
 var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
-var escapeInline = (text) => text.replace(LINE_BREAK, " ").replace(MARKDOWN_SPECIAL, (character) => `\\${character}`);
+var BACKTICK_RUN = /`+/g;
+var WORD_CHARACTER = /[\p{L}\p{N}]/u;
+var isIntraword = (text, offset) => WORD_CHARACTER.test(text[offset - 1] ?? "") && WORD_CHARACTER.test(text[offset + 1] ?? "");
+var escapeText = (text) => text.replace(
+  MARKDOWN_SPECIAL,
+  (character, offset) => character === "_" && isIntraword(text, offset) ? character : `\\${character}`
+);
+var backtickRuns = (text) => [...text.matchAll(BACKTICK_RUN)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
+var runLength = (run2) => run2.end - run2.start;
+var codeSpans = (text) => {
+  const runs = backtickRuns(text);
+  const initial = { spans: [], after: 0 };
+  return runs.reduce((state, open2, index) => {
+    if (open2.start < state.after) return state;
+    const close = runs.slice(index + 1).find((run2) => runLength(run2) === runLength(open2));
+    if (!close) return state;
+    const span = { start: open2.start, end: close.end, content: text.slice(open2.end, close.start) };
+    return { spans: [...state.spans, span], after: close.end };
+  }, initial).spans;
+};
+var isSafeCode = (content) => content.trim().length > 0 && !content.includes("|");
+var renderCode = (content) => {
+  const fence = "`".repeat(Math.max(0, ...backtickRuns(content).map(runLength)) + 1);
+  const padding = /^[ `]|[ `]$/.test(content) ? " " : "";
+  return `${fence}${padding}${content}${padding}${fence}`;
+};
+var renderSpan = (text, span) => isSafeCode(span.content) ? renderCode(span.content) : escapeText(text.slice(span.start, span.end));
+var escapeInline = (text) => {
+  const flat = text.replace(LINE_BREAK, " ");
+  const parts = [];
+  const end = codeSpans(flat).reduce((from, span) => {
+    parts.push(escapeText(flat.slice(from, span.start)), renderSpan(flat, span));
+    return span.end;
+  }, 0);
+  parts.push(escapeText(flat.slice(end)));
+  return parts.join("");
+};
 
 // src/decision.ts
 var decisionResolver = (policy) => {
