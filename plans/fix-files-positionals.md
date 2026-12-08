@@ -1,4 +1,4 @@
-# Extra arguments are refused, and `--files a b c` takes every path
+# Extra positional arguments are refused, and `--files a b c` takes every path
 
 Issue: #5
 
@@ -22,6 +22,10 @@ Each command declares what it does with positionals (`src/node/positionals.ts`):
 Anything beyond that is a usage error (exit 64) that names the arguments it did not expect, checked
 in `main` before the command runs. The rule sits next to each command in `COMMANDS`, so a new command
 cannot be added without saying what it accepts.
+
+Out of scope: options a command does not use (`validate --files x`, `--base` beside `--files`) are
+still accepted and ignored, as before; checking them per command is a separate change. An empty path
+(`--files ""`) still counts as no file, as before.
 
 `cells a b` without `--files` stays an error rather than becoming paths: without the flag it would
 silently fall back to `--base`, and the two ways of naming files should not depend on argument order.

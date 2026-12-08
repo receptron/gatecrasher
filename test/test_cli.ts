@@ -115,6 +115,11 @@ test("cells reads every path listed after --files", async () => {
     "src/routes/x.ts",
     "src/routes/y.ts",
   ]);
+  const before = ["cells", "--dir", EXAMPLE_DIR, "--json", "src/routes/x.ts", "--files", "src/routes/y.ts"];
+  assert.deepEqual([...JSON.parse((await runCli(before)).out).uncoveredFiles].sort(), [
+    "src/routes/x.ts",
+    "src/routes/y.ts",
+  ]);
   const outside = await runCli(["cells", "--dir", EXAMPLE_DIR, "--files", "src/routes/orders.ts", "../x.ts"]);
   assert.equal(outside.code, 64);
 });

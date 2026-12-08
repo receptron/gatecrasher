@@ -109,8 +109,8 @@ every cell has been settled. `cells` refuses changed paths outside the repositor
 silently matching nothing.
 
 `cells --files` reads every path that follows it (`--files a.ts b.ts`), so the output of
-`git diff --name-only` can be passed as it is; write a path that starts with `-` as `--files=<path>`. Any
-argument a command does not take is a usage error (exit `64`) rather than being ignored.
+`git diff --name-only` can be passed as it is; write a path that starts with `-` as `--files=<path>`. A
+positional argument a command does not take is a usage error (exit `64`) rather than being ignored.
 
 `schema` describes shapes only; rules that span fields or documents are checked by `validate`, so a
 document the JSON Schema accepts can still fail `validate`.

@@ -105,7 +105,7 @@ gatecrasher schema   <model|surface|policy|findings>    各文書の JSON Schema
 流すのではなく、拒否します。
 
 `cells --files` は、後ろに並べたパスをすべて読みます（`--files a.ts b.ts`）。`git diff --name-only` の
-出力をそのまま渡せます。`-` で始まるパスは `--files=<path>` の形で書きます。どのコマンドも、受け取らない引数は
+出力をそのまま渡せます。`-` で始まるパスは `--files=<path>` の形で書きます。どのコマンドも、受け取らない位置引数は
 黙って捨てずに、使い方の誤り（終了コード `64`）にします。
 
 `schema` が表すのは文書の形だけです。複数の項目や文書にまたがる決まりは `validate` が確かめるので、
