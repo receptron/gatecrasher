@@ -6,6 +6,7 @@ import { DOCUMENTS_DIR, loadRawDocuments, readJsonFile } from "./io.js";
 import { changedFilesSince } from "./git.js";
 import { hasErrors, isBlocking, parseDocuments, type Documents } from "../validate.js";
 import { resolveChangedFiles } from "./files.js";
+import { isClosedReaderError } from "./closedReader.js";
 import { formatIssues } from "../format.js";
 import { renderMatrixMarkdown } from "../matrix.js";
 import { affectedCells } from "../cells.js";
@@ -168,7 +169,14 @@ const isEntryPoint = (): boolean => {
   return invoked !== undefined && import.meta.url === pathToFileURL(realpathSync(invoked)).href;
 };
 
+const ignoreClosedReader = (error: unknown): void => {
+  if (!isClosedReaderError(error)) throw error;
+};
+
 if (isEntryPoint()) {
+  // A reader that stops early (`| head`) is not a failure: keep the command's own exit code.
+  process.stdout.on("error", ignoreClosedReader);
+  process.stderr.on("error", ignoreClosedReader);
   // process.exit() would drop output still queued for a pipe; exitCode lets stdout drain first.
   main(process.argv.slice(2)).then(
     (code) => {
