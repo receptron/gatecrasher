@@ -1,11 +1,55 @@
 # Gatecrasher
 
+English | [日本語](README.ja.md)
+
 **Define who can do what, then prove your app enforces it.**
 
 Gatecrasher crashes your app's gates before attackers do. It is a Claude Code plugin and a
 small typed CLI that writes down your application's **own authorization model** — who should be
 able to read, list, create, update or delete what — and then checks every entry point and every
 pull request against it.
+
+## Why
+
+The bugs that hurt real applications most are often not clever exploits. They are code that is
+correct line by line and still lets the wrong person read or change the wrong data: an endpoint
+that loads an order by id and never asks whose it is, a list query that forgets the tenant, an
+update that accepts the owner field from the request body, a screen that hides a button the API
+still honours, two permitted operations that together grant a forbidden one. Each line passes
+review. The application is still broken.
+
+We went looking for a tool that would audit this — the data model, authentication and
+authorization, API permissions and how they combine, across backend and frontend — and then keep
+reviewing it correctly on every pull request. We found good pieces: diff-level AI security
+reviews, OWASP and STRIDE checklists, AI-assisted static analysis, dynamic authorization testers.
+None of them knew the one thing that decides these bugs: **what this particular app intends**. A
+reviewer cannot say "a customer can read another customer's order" is wrong unless something tells
+it that customers should not. So we built that something.
+
+The shift is to treat authorization intent as a first-class artifact. Gatecrasher reads an existing
+system — its models, every route, callable function, security rule, trigger and page — and writes
+down who should be able to do what, asking a human wherever the code alone cannot say. From then
+on, the audit, every PR review, and every "is this feature safe?" question are answered against
+that written intent, not against a reviewer's guess.
+
+### The world we are aiming for
+
+- **Every application carries its own access policy in the repository**, reviewed like code,
+  readable by people and checkable by machines — not scattered across middleware, rules and
+  tribal knowledge.
+- **A new door cannot open silently.** An entry point that is not mapped, or a permission that
+  widens without a stated reason, fails review mechanically.
+- **Questions of intent go to people; everything else is checked.** The tool never quietly turns
+  today's behaviour into tomorrow's policy.
+- **Claims are proved, not argued.** The long-term goal is that a finding comes with a request that
+  succeeds when the policy says it must not — the same proof an attacker would have.
+
+This matters more as AI writes more of the code. Generated code compiles, passes tests and looks
+reasonable in review, and enforcing the _wrong_ policy is exactly the mistake it makes without
+anyone noticing. The faster code is written, the more the intent has to be written down somewhere
+a machine can hold the code to it.
+
+## What it is
 
 Generic AI security reviews find generic patterns. They cannot tell you that a customer can read
 another customer's order, because nothing tells them the customer _shouldn't_. Broken access
