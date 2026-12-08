@@ -21898,6 +21898,10 @@ var resolveChangedFiles = (raw, cwd) => {
   };
 };
 
+// src/node/closedReader.ts
+var CLOSED_READER_CODES = /* @__PURE__ */ new Set(["EPIPE", "ERR_STREAM_DESTROYED"]);
+var isClosedReaderError = (error62) => error62 instanceof Error && "code" in error62 && typeof error62.code === "string" && CLOSED_READER_CODES.has(error62.code);
+
 // src/format.ts
 var issueLine = (issue2) => `${issue2.level.padEnd(7)} ${issue2.document}${issue2.path ? `.${issue2.path}` : ""}: ${issue2.message}`;
 var formatIssues = (issues) => {
@@ -22245,13 +22249,20 @@ var isEntryPoint = () => {
   const invoked = process.argv[1];
   return invoked !== void 0 && import.meta.url === pathToFileURL(realpathSync(invoked)).href;
 };
+var ignoreClosedReader = (error62) => {
+  if (!isClosedReaderError(error62)) throw error62;
+};
 if (isEntryPoint()) {
+  process.stdout.on("error", ignoreClosedReader);
+  process.stderr.on("error", ignoreClosedReader);
   main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
+    (code) => {
+      process.exitCode = code;
+    },
     (error62) => {
       process.stderr.write(`gatecrasher: ${error62 instanceof Error ? error62.message : String(error62)}
 `);
-      process.exit(EXIT_INVALID);
+      process.exitCode = EXIT_INVALID;
     }
   );
 }
