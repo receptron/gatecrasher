@@ -21943,15 +21943,20 @@ var formatIssues = (issues) => {
 };
 
 // src/markdown.ts
-var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
+var MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!@]|:(?=\/\/)|(?<=www)\./gi;
+var LINK_DELIMITERS = ":.@";
 var LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 var BACKTICK_RUN = /`+/g;
 var WORD_CHARACTER = /[\p{L}\p{N}]/u;
 var isIntraword = (text, offset) => WORD_CHARACTER.test(Array.from(text.slice(0, offset)).at(-1) ?? "") && WORD_CHARACTER.test(Array.from(text.slice(offset + 1, offset + 3))[0] ?? "");
-var escapeText = (text) => text.replace(
-  MARKDOWN_SPECIAL,
-  (character, offset) => character === "_" && isIntraword(text, offset) ? character : `\\${character}`
-);
+var LINK_BREAK = "<!-- -->";
+var LINK_PART = /^[A-Za-z0-9._+-]$/;
+var escapeCharacter = (text, character, offset) => {
+  if (character === "_" && isIntraword(text, offset)) return character;
+  const breaksLink = LINK_DELIMITERS.includes(character) && LINK_PART.test(text[offset - 1] ?? "");
+  return `${breaksLink ? LINK_BREAK : ""}\\${character}`;
+};
+var escapeText = (text) => text.replace(MARKDOWN_SPECIAL, (character, offset) => escapeCharacter(text, character, offset));
 var backtickRuns = (text) => [...text.matchAll(BACKTICK_RUN)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
 var runLength = (run2) => run2.end - run2.start;
 var backslashesBefore = (text, index) => /\\*$/.exec(text.slice(0, index))?.[0].length ?? 0;

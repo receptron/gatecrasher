@@ -1,4 +1,6 @@
-const MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!]/g;
+// The colon of `scheme://`, the dot of `www.` and the @ of an email are what make GitHub link bare text.
+const MARKDOWN_SPECIAL = /[\\`*_[\]<>|~&#!@]|:(?=\/\/)|(?<=www)\./gi;
+const LINK_DELIMITERS = ":.@";
 const LINE_BREAK = /\r\n|\r|\n|\u2028|\u2029/g;
 const BACKTICK_RUN = /`+/g;
 
@@ -12,10 +14,19 @@ const isIntraword = (text: string, offset: number): boolean =>
   WORD_CHARACTER.test(Array.from(text.slice(0, offset)).at(-1) ?? "") &&
   WORD_CHARACTER.test(Array.from(text.slice(offset + 1, offset + 3))[0] ?? "");
 
+// GitHub links text after resolving escapes, so only an inline node before the delimiter stops it. A
+// link needs one of these characters there, which also keeps the comment from starting an HTML block.
+const LINK_BREAK = "<!-- -->";
+const LINK_PART = /^[A-Za-z0-9._+-]$/;
+
+const escapeCharacter = (text: string, character: string, offset: number): string => {
+  if (character === "_" && isIntraword(text, offset)) return character;
+  const breaksLink = LINK_DELIMITERS.includes(character) && LINK_PART.test(text[offset - 1] ?? "");
+  return `${breaksLink ? LINK_BREAK : ""}\\${character}`;
+};
+
 const escapeText = (text: string): string =>
-  text.replace(MARKDOWN_SPECIAL, (character, offset: number) =>
-    character === "_" && isIntraword(text, offset) ? character : `\\${character}`,
-  );
+  text.replace(MARKDOWN_SPECIAL, (character, offset: number) => escapeCharacter(text, character, offset));
 
 const backtickRuns = (text: string): Range[] =>
   [...text.matchAll(BACKTICK_RUN)].map((match) => ({ start: match.index, end: match.index + match[0].length }));
