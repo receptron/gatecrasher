@@ -31,8 +31,7 @@ questions, matrix), so they apply to every field.
 
 Line breaks still collapse to spaces before any of this, so a code span cannot carry a line break.
 
-Out of scope: bare URLs, `www.` and email addresses still become links in GFM, as they did before
-this change (#12).
+Out of scope: bare URLs, `www.` and email addresses, which GFM turns into links; handled in #12.
 
 ## Test
 
