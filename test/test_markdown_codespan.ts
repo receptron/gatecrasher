@@ -83,10 +83,22 @@ const firstCharacter = (text: string): string => Array.from(text.slice(0, 2))[0]
 const prefixed = (head: string, rest: string | undefined): string | undefined =>
   rest === undefined ? undefined : head + rest;
 
-const decodeEscape = (out: string): string | undefined => {
+// GitHub links text even when its delimiter is escaped; only the comment written before it breaks the link.
+const LINK_BREAK = "<!-- -->";
+const isLinkPart = (character: string): boolean => /^[A-Za-z0-9._+-]$/.test(character);
+
+const decodeEscape = (out: string, previous: string): string | undefined => {
   const escaped = out[1];
   if (escaped === undefined || !(SPECIAL + LINK_DELIMITERS).includes(escaped)) return undefined;
+  if (LINK_DELIMITERS.includes(escaped) && isLinkPart(previous)) return undefined;
   return prefixed(escaped, decode(out.slice(2), escaped));
+};
+
+const decodeLinkBreak = (out: string, previous: string): string | undefined => {
+  const rest = out.slice(LINK_BREAK.length);
+  const escaped = rest[1] ?? "";
+  if (!isLinkPart(previous) || rest[0] !== "\\" || !LINK_DELIMITERS.includes(escaped)) return undefined;
+  return prefixed(escaped, decode(rest.slice(2), escaped));
 };
 
 const decodeSpan = (out: string): string | undefined => {
@@ -101,7 +113,8 @@ const isAutolinkStart = (out: string): boolean => out.startsWith("@") || out.sta
 function decode(out: string, previous = ""): string | undefined {
   if (out === "") return "";
   const first = firstCharacter(out);
-  if (first === "\\") return decodeEscape(out);
+  if (first === "\\") return decodeEscape(out, previous);
+  if (out.startsWith(LINK_BREAK)) return decodeLinkBreak(out, previous);
   if (first === "`") return decodeSpan(out);
   const rest = out.slice(first.length);
   if (isAutolinkStart(out)) return undefined;
@@ -165,16 +178,30 @@ test("paired backticks become code spans; unpaired ones and spans holding a pipe
   assert.equal(escapeInline("`<img src=x>`"), "`<img src=x>`");
 });
 
+const B = "<!-- -->";
+
 test("bare URLs and email addresses show as typed but are not links", () => {
-  assert.equal(escapeInline("http://attacker.test/x"), "http\\://attacker.test/x");
-  assert.equal(escapeInline("https://a.test and ftp://a.test"), "https\\://a.test and ftp\\://a.test");
-  assert.equal(escapeInline("www.attacker.test (WWW.a.test)"), "www\\.attacker.test (WWW\\.a.test)");
-  assert.equal(escapeInline("mail me@attacker.test"), "mail me\\@attacker.test");
-  assert.equal(escapeInline("mailto:me@a.test xmpp:me@a.test"), "mailto:me\\@a.test xmpp:me\\@a.test");
-  assert.equal(escapeInline("a_www.a.test"), "a_www\\.a.test");
-  assert.equal(escapeInline("[x](http://a.test) <http://a.test>"), "\\[x\\](http\\://a.test) \\<http\\://a.test\\>");
+  assert.equal(escapeInline("http://attacker.test/x"), `http${B}\\://attacker.test/x`);
+  assert.equal(escapeInline("https://a.test and ftp://a.test"), `https${B}\\://a.test and ftp${B}\\://a.test`);
+  assert.equal(escapeInline("www.attacker.test (WWW.a.test)"), `www${B}\\.attacker.test (WWW${B}\\.a.test)`);
+  assert.equal(escapeInline("mail me@attacker.test"), `mail me${B}\\@attacker.test`);
+  assert.equal(escapeInline("mailto:me@a.test xmpp:me@a.test/r"), `mailto:me${B}\\@a.test xmpp:me${B}\\@a.test/r`);
+  assert.equal(escapeInline("a.b+c-d_e@x.test"), `a.b+c-d_e${B}\\@x.test`);
+  assert.equal(escapeInline("a_www.a.test"), `a_www${B}\\.a.test`);
+  assert.equal(
+    escapeInline("[x](http://a.test) <http://a.test>"),
+    `\\[x\\](http${B}\\://a.test) \\<http${B}\\://a.test\\>`,
+  );
+  assert.equal(escapeInline("://a @b 日本@c"), "\\://a \\@b 日本\\@c");
   assert.equal(escapeInline("x.ts:1 a.b c:/d"), "x.ts:1 a.b c:/d");
   assert.equal(escapeInline("`http://a.test me@a.test`"), "`http://a.test me@a.test`");
+});
+
+test("the comment that breaks a link is never first, so it cannot open an HTML block", () => {
+  ["@a.test", " @a.test", "日本@a.test", "(@a.test", "`x`@a.test", "\n@a.test", "://a.test", " ://a"].forEach((text) =>
+    assert.ok(!escapeInline(text).includes("<!--"), text),
+  );
+  generate(CASES).forEach((text) => assert.ok(!escapeInline(text).startsWith("<!--"), JSON.stringify(text)));
 });
 
 const CODE_HOSTILE = ["`\n# forged`", "`a\r\n- forged`", "`|`", "`` ` ``", "`<img src=x>`", "`\\`", "```"];
